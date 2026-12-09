@@ -1,0 +1,113 @@
+services:
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+
+    container_name: drs_client
+    restart: unless-stopped
+
+    environment:
+      VITE_API_URL: http://localhost:5000/api
+      VITE_SOCKET_URL: http://localhost:5000
+
+    ports:
+      - "127.0.0.1:5173:5173"
+
+    depends_on:
+      engine:
+        condition: service_healthy
+
+    networks:
+      - frontend_network
+
+  engine:
+    build:
+      context: ./engine
+      dockerfile: Dockerfile
+
+    container_name: drs_engine
+    restart: unless-stopped
+
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5000
+
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB}
+
+      REDIS_URL: redis://redis:6379/0
+
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT secret is required}
+      CLIENT_URL: ${CLIENT_URL}
+
+    ports:
+      - "127.0.0.1:5000:5000"
+
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health/dependencies', timeout=5)"]
+      interval: 10s
+      timeout: 8s
+      retries: 5
+      start_period: 10s
+
+    networks:
+      - frontend_network
+      - backend_network
+
+  database:
+    image: postgres:17-alpine
+    container_name: drs_database
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - backend_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: drs_redis
+    restart: unless-stopped
+
+    volumes:
+      - redis_data:/data
+
+    command: redis-server --appendonly yes
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - backend_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  frontend_network:
+    driver: bridge
+
+  backend_network:
+    driver: bridge
