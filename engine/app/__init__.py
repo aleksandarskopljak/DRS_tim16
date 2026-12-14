@@ -10,14 +10,20 @@ from app.routes.health import health_bp
 from app.routes.socket_events import register_socket_events
 
 
-def create_app():
+def create_app(test_config=None):
     env_path = Path(__file__).resolve().parents[2] / ".env"
     load_dotenv(env_path)
 
-    from app.config import Config
+    from app.config import Config, auth_settings, validate_auth_config
 
     app = Flask(__name__)
     app.config.from_object(Config)
+    app.config.update(auth_settings())
+    if test_config is not None:
+        app.config.update(test_config)
+    validate_auth_config(app.config)
+
+    from app import models  # Register tables before Flask-Migrate inspects metadata.
 
     db.init_app(app)
     migrate.init_app(app, db)

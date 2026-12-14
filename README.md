@@ -157,7 +157,16 @@ U `.env` fajlu potrebno je zameniti podrazumevanu vrednost
 `JWT_SECRET_KEY` jedinstvenim, nasumično generisanim
 tajnim ključem.
 
-Lokalni `.env` fajl ne sme se slati na GitHub.
+Za lokalni ključ pokrenite sledeću komandu i rezultat upišite u
+`JWT_SECRET_KEY` samo u lokalnom `.env` fajlu. Ako nemate Python na hostu,
+istu komandu možete pokrenuti u Python kontejneru.
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
+
+Lokalni `.env` fajl ne sme se slati na GitHub. Sve instance istog sistema
+moraju koristiti isti tajni ključ. Primer iz `.env.example` je nevažeći.
 
 ### 4. Pokretanje Docker kontejnera
 
@@ -194,6 +203,164 @@ Sve stavke treba da imaju status Connected.
 
 PostgreSQL i Redis dostupni su Engine servisu kroz
 internu Docker mrežu.
+
+## Zajednički model korisnika i migracije
+
+Modeli se uvoze preko `from app.models import User, UserRole`. Model `User`
+koristi tabelu `users` sa automatski generisanim celobrojnim ključem `id`.
+U drugim modelima koristite `db.Column(db.Integer, db.ForeignKey("users.id"))`.
+
+Svaki korisnik ima jednu ulogu iz PostgreSQL tipa `user_role`, odnosno
+`UserRole.HIKER`, `UserRole.AUTHOR` ili `UserRole.ADMIN`. Podrazumevana uloga
+pri upisu je `HIKER` i u ORM-u i u bazi.
+
+- Obavezni podaci su `first_name`, `last_name`, `email`, `password_hash`,
+  `date_of_birth`, `gender`, `country`, `street` i `street_number`.
+- Lozinku postavite preko `user.set_password(password)`, a proverite preko
+  `user.check_password(password)`. Heš se generiše algoritmom scrypt.
+- Email se čuva malim slovima bez okolnih razmaka. PostgreSQL okidač
+  normalizuje i direktne SQL upise pre provere jedinstvenosti.
+- `created_at` i `updated_at` koriste `timestamptz`. PostgreSQL čuva trenutke
+  u UTC, a prikaz zavisi od vremenske zone sesije. Okidač pri izmeni
+  automatski osvežava `updated_at`.
+- Opciona slika je u `profile_image` (BYTEA), a njen MIME tip u
+  `profile_image_content_type`. Model još nema API za slike.
+
+### Primena migracija
+
+Posle izgradnje i pokretanja kontejnera iz korena projekta, pre rada sa
+modelima, izvršite sledeće komande. Health provera ne proverava šemu.
+
+```bash
+docker compose exec engine flask --app run db upgrade
+docker compose exec engine flask --app run db current
+```
+
+Svi članovi koriste istu Alembic istoriju u `engine/migrations/`, počev od
+revizije `7c466b99e408`. Ne pokrećite ponovo `db init`. Za izmenu šeme
+prvo uskladite prethodne revizije, pa generišite i pregledajte novu migraciju.
+Primer iz korena projekta uz pokrenute servise i svež Engine image koristi
+bind mount kako bi fajl ostao u repozitorijumu.
+
+```bash
+docker compose run --rm -v "./engine:/app" engine flask --app run db migrate -m "opis izmene"
+```
+
+Sačuvajte novu reviziju uz model i ponovo izgradite Engine pre primene.
+Povratak na `base` uklanja tabelu korisnika i dozvoljen je samo na praznoj,
+izolovanoj testnoj bazi bez razvojnih podataka.
+
+## Zajednički interfejsi za tim (Faza 2)
+
+Svi članovi koriste sledeće ugovore. REST rute još nisu implementirane.
+
+### Pristup korisnicima
+
+`from app.repositories.user_repository import UserRepository`
+
+`UserRepository()` koristi postojeću `db.session`. U testu se može proslediti
+izolovana sesija. Servis upravlja transakcijom, uključujući commit i rollback.
+
+| Metoda | Rezultat |
+|---|---|
+| `get_by_id(user_id)` | User ili None |
+| `get_by_email(email)` | User ili None nakon strip i lower |
+| `email_exists(email)` | bool uz istu normalizaciju |
+| `add(user)` | Dodaje objekat u sesiju bez commit-a |
+
+Provera postojanja ne zamenjuje UNIQUE ograničenje u slučaju istovremenih upisa.
+
+### Validacija i AuthUser
+
+`app.schemas.auth_schema` izlaže `validate_registration(data)` i
+`validate_login(data)`. Primaju JSON objekat preveden u Python dict.
+Vraćaju novi rečnik ili podižu `ValidationError` sa mapom `fields`.
+Sva polja registracije su obavezni neprazni stringovi. Dodatna polja,
+uključujući role i id, nisu dozvoljena. Okolni razmaci se uklanjaju osim
+kod lozinke, koja se čuva u izvornom obliku samo do hešovanja. Ulaz i
+rezultat validacije ne zapisujte u logove.
+
+| Polje | Pravilo |
+|---|---|
+| first_name, last_name, country | Do 100 znakova, podržan Unicode |
+| email | Do 255 znakova, strip i lower, lokalni deo do 64 znaka, standardni ASCII oblik sa domenom i završnom oznakom od najmanje dva slova |
+| password | 12–128 znakova, bez izmene razmaka ili veličine slova |
+| date_of_birth | YYYY-MM-DD pre današnjeg UTC datuma, rezultat je Python date, bez uslova minimalne starosti |
+| gender | MALE, FEMALE ili OTHER |
+| street | Do 150 znakova |
+| street_number | Do 20 znakova |
+
+Prijava prima samo email i password. Lozinka mora biti neprazna i imati
+najviše 128 znakova. Pravilo od 12 znakova važi samo za registraciju.
+
+`serialize_auth_user(user)` za upisanog korisnika daje sledeći AuthUser oblik.
+
+```json
+{
+  "id": 4,
+  "first_name": "Ana",
+  "last_name": "Ivić",
+  "email": "ana@example.org",
+  "role": "HIKER",
+  "profile_image": "/api/users/4/profile-image",
+  "created_at": "2026-12-14T12:00:00Z"
+}
+```
+
+Uloga je HIKER, AUTHOR ili ADMIN. Vreme je ISO 8601 u UTC. Bez slike
+`profile_image` je null. Putanja `/api/users/{id}/profile-image` je relativna
+u odnosu na koren servera. Endpoint će implementirati član 2. Ne dodavati
+drugi prefiks /api. Heš, slika u bajtovima i privatna profilna polja se izostavljaju.
+
+### HTTP greške
+
+`app.utils.responses` sadrži `error_response(code)` i
+`validation_error_response(exc.fields)` za greške iz validatora.
+Obe funkcije vraćaju Flask par (JSON odgovor, HTTP status). Polje
+`fields` je opciono. Prosleđujte samo javne poruke validatora.
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Podaci nisu ispravni.",
+    "fields": {"email": "Email adresa nije ispravna."}
+  }
+}
+```
+
+| HTTP | Kodovi |
+|---|---|
+| 400 | VALIDATION_ERROR |
+| 401 | INVALID_CREDENTIALS, UNAUTHORIZED, TOKEN_REVOKED, TOKEN_EXPIRED |
+| 403 | FORBIDDEN |
+| 404 | USER_NOT_FOUND |
+| 409 | EMAIL_ALREADY_EXISTS |
+| 429 | LOGIN_TEMPORARILY_BLOCKED |
+| 500 | INTERNAL_ERROR (i za nepoznat kod) |
+| 503 | SERVICE_UNAVAILABLE |
+
+### Konfiguracija autentifikacije
+
+Vrednosti se učitavaju iz okruženja pre primene testnih podešavanja.
+Konačna konfiguracija se proverava pre inicijalizacije ekstenzija,
+uključujući pokretanje Flask CLI migracija. Brojevi su pozitivni celi
+brojevi do 2147483647, bez vodećih nula.
+
+| Promenljiva | Podrazumevano | Značenje |
+|---|---|---|
+| JWT_SECRET_KEY | obavezna | Nasumično generisan ključ, najmanje 32 bajta za HS256 |
+| JWT_ACCESS_TOKEN_EXPIRES_MINUTES | 30 | Flask-JWT-Extended dobija JWT_ACCESS_TOKEN_EXPIRES kao timedelta |
+| JWT_ALGORITHM | HS256 | Podržani i HS384 i HS512 uz najmanje 48 odnosno 64 bajta |
+| JWT_TOKEN_LOCATION | headers | Dozvoljen je samo prenos zaglavljem |
+| JWT_HEADER_NAME | Authorization | Naziv HTTP zaglavlja |
+| JWT_HEADER_TYPE | Bearer | Prefiks tokena |
+| AUTH_MAX_FAILED_ATTEMPTS | 3 | Prag za buduću blokadu |
+| AUTH_LOCKOUT_SECONDS | 900 | Redis TTL blokade u sekundama |
+| AUTH_FAILED_ATTEMPTS_WINDOW_SECONDS | 900 | Redis TTL brojača u sekundama |
+
+Dužina ključa ne garantuje slučajnost. Koristite generator iz uputstva
+za pokretanje. Izdavanje tokena i primena Redis pravila su naredne faze.
 
 ## Docker komande
 
@@ -241,7 +408,19 @@ docker compose logs -f client
 docker compose exec engine python -m pytest -v
 ```
 
-Trenutno su implementirana četiri automatska testa:
+Testovi modela i repozitorijuma zahtevaju zasebnu PostgreSQL bazu čije se ime završava sa
+`_test`. Bez `TEST_DATABASE_URL` ti testovi se preskaču. Za ceo skup testova
+postavite i `JWT_SECRET_KEY` prema uputstvu iznad. U direktorijumu `engine/` koristite Python 3.12 sa zavisnostima iz
+`requirements.txt`, zasebnu praznu testnu bazu i testni Redis. Postavite
+`TEST_DATABASE_URL` i `REDIS_URL` na njihove adrese, pa u Bash sesiji pokrenite
+
+```bash
+export DATABASE_URL="${TEST_DATABASE_URL:?Postavite URL izolovane testne baze}"
+flask --app run db upgrade
+python -m pytest -v
+```
+
+Četiri osnovna infrastrukturna testa obuhvataju
 
 - Health endpoint.
 - PostgreSQL i Redis integracija.

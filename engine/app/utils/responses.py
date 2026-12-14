@@ -1,0 +1,31 @@
+from flask import jsonify
+
+
+_ERRORS = {
+    "VALIDATION_ERROR": (400, "Podaci nisu ispravni."),
+    "EMAIL_ALREADY_EXISTS": (409, "Email adresa je već registrovana."),
+    "INVALID_CREDENTIALS": (401, "Email ili lozinka nisu ispravni."),
+    "UNAUTHORIZED": (401, "Potrebna je prijava."),
+    "FORBIDDEN": (403, "Nemate pravo pristupa."),
+    "USER_NOT_FOUND": (404, "Korisnik nije pronađen."),
+    "LOGIN_TEMPORARILY_BLOCKED": (429, "Prijava je privremeno blokirana."),
+    "TOKEN_REVOKED": (401, "Token je opozvan."),
+    "TOKEN_EXPIRED": (401, "Token je istekao."),
+    "SERVICE_UNAVAILABLE": (503, "Servis je privremeno nedostupan."),
+    "INTERNAL_ERROR": (500, "Došlo je do interne greške."),
+}
+
+
+def error_response(code: str):
+    if code not in _ERRORS:
+        code = "INTERNAL_ERROR"
+    status, message = _ERRORS[code]
+    return jsonify(error={"code": code, "message": message}), status
+
+
+def validation_error_response(fields: dict[str, str]):
+    status, message = _ERRORS["VALIDATION_ERROR"]
+    error = {"code": "VALIDATION_ERROR", "message": message}
+    if fields:
+        error["fields"] = fields
+    return jsonify(error=error), status
