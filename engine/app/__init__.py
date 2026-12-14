@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from redis import Redis
 
 from app.extensions import db, migrate, jwt, socketio
+from app.routes.auth_routes import auth_bp
 from app.routes.health import health_bp
 from app.routes.socket_events import register_socket_events
 
@@ -50,5 +51,6 @@ def create_app(test_config=None):
     register_socket_events()
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
 
     return app

@@ -252,7 +252,7 @@ izolovanoj testnoj bazi bez razvojnih podataka.
 
 ## Zajednički interfejsi za tim (Faza 2)
 
-Svi članovi koriste sledeće ugovore. REST rute još nisu implementirane.
+Svi članovi koriste sledeće ugovore.
 
 ### Pristup korisnicima
 
@@ -362,6 +362,36 @@ brojevi do 2147483647, bez vodećih nula.
 Dužina ključa ne garantuje slučajnost. Koristite generator iz uputstva
 za pokretanje. Izdavanje tokena i primena Redis pravila su naredne faze.
 
+## Registracija korisnika (Faza 3)
+
+Javni endpoint `POST /api/auth/register` prima `Content-Type: application/json`.
+Pošaljite svih devet polja prema pravilima iz odeljka o validaciji.
+
+```json
+{
+  "first_name": "Ana",
+  "last_name": "Ivić",
+  "email": "ana@example.org",
+  "password": "Primer samo za test 42!",
+  "date_of_birth": "2000-02-29",
+  "gender": "FEMALE",
+  "country": "Srbija",
+  "street": "Glavna",
+  "street_number": "12A"
+}
+```
+
+Odgovor 201 sadrži `message` i `user` u formatu AuthUser. Početna uloga je
+`HIKER`, a `profile_image` je null. Registracija ne izdaje token.
+Neispravan JSON, pogrešan tip sadržaja i nedozvoljena polja vraćaju
+400 VALIDATION_ERROR. Zauzeta adresa vraća 409 EMAIL_ALREADY_EXISTS.
+Za nedostupnu bazu očekujte 503 SERVICE_UNAVAILABLE, a za druge
+neočekivane greške 500 INTERNAL_ERROR.
+
+Servis koristi transakciju i PostgreSQL ograničenje `users_email_key`
+za konkurentne upise. Ako se ime ograničenja izmeni migracijom,
+uskladite i proveru u servisu i test konkurentne registracije.
+
 ## Docker komande
 
 Pokretanje sistema:
@@ -408,7 +438,7 @@ docker compose logs -f client
 docker compose exec engine python -m pytest -v
 ```
 
-Testovi modela i repozitorijuma zahtevaju zasebnu PostgreSQL bazu čije se ime završava sa
+Testovi modela, repozitorijuma i registracije zahtevaju zasebnu PostgreSQL bazu čije se ime završava sa
 `_test`. Bez `TEST_DATABASE_URL` ti testovi se preskaču. Za ceo skup testova
 postavite i `JWT_SECRET_KEY` prema uputstvu iznad. U direktorijumu `engine/` koristite Python 3.12 sa zavisnostima iz
 `requirements.txt`, zasebnu praznu testnu bazu i testni Redis. Postavite
@@ -511,6 +541,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] PostgreSQL integracija
 - [x] Redis integracija
 - [x] REST API komunikacija
+- [x] Registracija korisnika preko REST API-ja
 - [x] WebSocket komunikacija
 - [x] Dockerizacija svih komponenti
 - [x] Konfiguracija environment promenljivih
@@ -520,7 +551,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 
 ### Planirane funkcionalnosti
 
-- [ ] Registracija i autentifikacija korisnika
+- [ ] Prijava i odjava korisnika
 - [ ] Upravljanje korisničkim profilima
 - [ ] Upravljanje korisničkim ulogama
 - [ ] Administratorski panel

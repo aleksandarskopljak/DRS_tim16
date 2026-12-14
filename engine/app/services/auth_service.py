@@ -1,0 +1,48 @@
+from psycopg2.errorcodes import UNIQUE_VIOLATION
+from sqlalchemy.exc import IntegrityError
+
+from app.extensions import db
+from app.models import User, UserRole
+from app.repositories.user_repository import UserRepository
+from app.schemas.auth_schema import serialize_auth_user
+
+
+class EmailAlreadyExists(Exception):
+    pass
+
+
+def register_user(data: dict) -> dict:
+    """Persist validated registration data and return the public user fields."""
+    repository = UserRepository()
+    try:
+        with db.session.begin():
+            if repository.email_exists(data["email"]):
+                raise EmailAlreadyExists
+
+            user = User(
+                first_name=data["first_name"],
+                last_name=data["last_name"],
+                email=data["email"],
+                date_of_birth=data["date_of_birth"],
+                gender=data["gender"],
+                country=data["country"],
+                street=data["street"],
+                street_number=data["street_number"],
+                role=UserRole.HIKER,
+            )
+            user.set_password(data["password"])
+            repository.add(user)
+            # Fetch database defaults before commit so serialization can still fail safely.
+            db.session.flush()
+            result = serialize_auth_user(user)
+    except IntegrityError as exc:
+        # A concurrent request may have committed since email_exists().
+        diag = getattr(exc.orig, "diag", None)
+        if (
+            getattr(exc.orig, "pgcode", None) == UNIQUE_VIOLATION
+            and getattr(diag, "table_name", None) == "users"
+            and getattr(diag, "constraint_name", None) == "users_email_key"
+        ):
+            raise EmailAlreadyExists from None
+        raise
+    return result

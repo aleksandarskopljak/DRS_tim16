@@ -10,6 +10,7 @@ class Config:
     )
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"hide_parameters": True}
 
     REDIS_URL = os.getenv(
         "REDIS_URL",
