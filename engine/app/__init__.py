@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from redis import Redis
 
 from app.extensions import db, migrate, jwt, socketio
+from app.middleware.auth import register_jwt_callbacks
 from app.routes.auth_routes import auth_bp
 from app.routes.health import health_bp
 from app.routes.socket_events import register_socket_events
@@ -29,6 +30,7 @@ def create_app(test_config=None):
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
+    register_jwt_callbacks()
 
     app.extensions["redis"] = Redis.from_url(
         app.config["REDIS_URL"],

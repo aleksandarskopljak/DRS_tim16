@@ -1,8 +1,11 @@
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy.exc import OperationalError, TimeoutError
 
-from app.schemas.auth_schema import ValidationError, validate_registration
-from app.services.auth_service import EmailAlreadyExists, register_user
+from app.middleware.auth import auth_required, get_current_user
+from app.schemas.auth_schema import (
+    ValidationError, serialize_auth_user, validate_login, validate_registration,
+)
+from app.services.auth_service import EmailAlreadyExists, InvalidCredentials, login_user, register_user
 from app.utils.responses import error_response, validation_error_response
 
 
@@ -27,3 +30,35 @@ def register():
         return error_response("INTERNAL_ERROR")
 
     return jsonify(message="Registracija je uspješna.", user=user), 201
+
+
+@auth_bp.post("/login")
+def login():
+    try:
+        data = validate_login(request.get_json(silent=True))
+        token, user = login_user(data)
+    except ValidationError as exc:
+        return validation_error_response(exc.fields)
+    except InvalidCredentials:
+        return error_response("INVALID_CREDENTIALS")
+    except (OperationalError, TimeoutError):
+        return error_response("SERVICE_UNAVAILABLE")
+    except Exception as exc:
+        current_app.logger.error("Login failed (%s)", type(exc).__name__)
+        return error_response("INTERNAL_ERROR")
+
+    response = jsonify(access_token=token, token_type=current_app.config["JWT_HEADER_TYPE"], user=user)
+    response.cache_control.no_store = True
+    return response
+
+
+@auth_bp.get("/me")
+@auth_required()
+def me():
+    try:
+        response = jsonify(user=serialize_auth_user(get_current_user()))
+    except Exception as exc:
+        current_app.logger.error("User serialization failed (%s)", type(exc).__name__)
+        return error_response("INTERNAL_ERROR")
+    response.cache_control.no_store = True
+    return response

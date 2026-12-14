@@ -360,7 +360,7 @@ brojevi do 2147483647, bez vodećih nula.
 | AUTH_FAILED_ATTEMPTS_WINDOW_SECONDS | 900 | Redis TTL brojača u sekundama |
 
 Dužina ključa ne garantuje slučajnost. Koristite generator iz uputstva
-za pokretanje. Izdavanje tokena i primena Redis pravila su naredne faze.
+za pokretanje. Redis pravila još nisu aktivna.
 
 ## Registracija korisnika (Faza 3)
 
@@ -391,6 +391,104 @@ neočekivane greške 500 INTERNAL_ERROR.
 Servis koristi transakciju i PostgreSQL ograničenje `users_email_key`
 za konkurentne upise. Ako se ime ograničenja izmeni migracijom,
 uskladite i proveru u servisu i test konkurentne registracije.
+
+## Prijava i zaštita REST ruta (Faza 4)
+
+### Prijava
+
+Javni `POST /api/auth/login` prihvata `Content-Type: application/json`.
+Pošaljite samo email i lozinku prethodno registrovanog korisnika.
+
+```json
+{"email": "ana@example.org", "password": "Primer samo za test 42!"}
+```
+
+Uspešan odgovor (200, Cache-Control: no-store) ima sledeći oblik.
+Token je u primeru zamenjen oznakom.
+
+```json
+{
+  "access_token": "<JWT>",
+  "token_type": "Bearer",
+  "user": {
+    "id": 4,
+    "first_name": "Ana",
+    "last_name": "Ivić",
+    "email": "ana@example.org",
+    "role": "HIKER",
+    "profile_image": null,
+    "created_at": "2026-12-14T12:00:00Z"
+  }
+}
+```
+
+Email se normalizuje kao pri registraciji. Pogrešna lozinka i nepoznat
+email daju isti odgovor 401 INVALID_CREDENTIALS. Neispravan JSON i greške
+validacije vraćaju 400 VALIDATION_ERROR. Za nepoznatu adresu servis proverava
+rezervni scrypt heš koji generiše jednom po procesu.
+
+### Trenutni korisnik
+
+Pošaljite dobijeni token u zaglavlju svakog zaštićenog zahteva.
+Podrazumevani primer koristi JWT_HEADER_NAME i JWT_HEADER_TYPE iz konfiguracije.
+
+```http
+GET /api/auth/me HTTP/1.1
+Authorization: Bearer <JWT>
+```
+
+Odgovor 200 sadrži samo polje `user` sa istim AuthUser formatom kao prijava,
+ali sa trenutnim vrednostima iz baze. Ne stavljajte token u URL ili logove.
+Van lokalnog razvoja koristite HTTPS.
+
+Token traje podrazumevano 30 minuta. Flask-JWT-Extended proverava potpis
+i rok važenja. `sub` je ID korisnika kao string, `exp` označava istek, a
+`jti` identifikuje token. Podaci profila i uloga se ne upisuju u token.
+Nedostajući ili neispravan token, nevažeći ID i obrisan korisnik vraćaju
+401 UNAUTHORIZED. Istekli token vraća 401 TOKEN_EXPIRED. Nedostupnost baze
+vraća 503 SERVICE_UNAVAILABLE, a neočekivana greška 500 INTERNAL_ERROR.
+
+### Upotreba u ostalim modulima
+
+Primeri za postojeći Blueprint `bp` u modulu člana tima (nisu registrovani
+kao dodatne rute u aplikaciji).
+
+```python
+from app.middleware.auth import auth_required, get_current_user, roles_required
+from app.models import UserRole
+
+@bp.get("/primer")
+@auth_required()
+def primer():
+    user = get_current_user()
+    return {"id": user.id}
+
+@bp.get("/samo-autor")
+@roles_required(UserRole.AUTHOR)
+def samo_autor():
+    return {"id": get_current_user().id}
+
+@bp.get("/autor-ili-admin")
+@roles_required(UserRole.AUTHOR, UserRole.ADMIN)
+def autor_ili_admin():
+    return {"id": get_current_user().id}
+```
+
+- Autentifikacija proverava access token i preko UserRepository učitava
+  korisnika iz PostgreSQL baze za tekući zahtev. Koristite `get_current_user()`
+  unutar zaštićene rute. Ne prihvatajte identitet iz parametara klijenta.
+- `roles_required` već uključuje autentifikaciju. Navedite jednu ili više
+  dozvoljenih uloga. Ostali prijavljeni korisnici dobijaju 403 FORBIDDEN.
+  ADMIN nema automatski prava autora. Promena uloge važi od narednog zahteva
+  čak i ako klijent koristi isti token.
+- Vlasništvo nad resursom proverava poslovni servis tog modula poređenjem
+  identiteta trenutnog korisnika i vlasnika iz baze.
+- Učitavanje korisnika može već otvoriti SQLAlchemy transakciju. Pri upisu
+  koristite postojeću sesiju i upravljajte commit/rollback u servisu.
+
+Ograničavanje pokušaja prijave, privremena blokada, odjava i opoziv tokena
+još nisu implementirani. Token se ne obnavlja automatski. Brisanje tokena
+kod klijenta ne poništava druge kopije tog tokena.
 
 ## Docker komande
 
@@ -438,7 +536,7 @@ docker compose logs -f client
 docker compose exec engine python -m pytest -v
 ```
 
-Testovi modela, repozitorijuma i registracije zahtevaju zasebnu PostgreSQL bazu čije se ime završava sa
+Testovi modela, repozitorijuma, registracije i autentifikacije zahtevaju zasebnu PostgreSQL bazu čije se ime završava sa
 `_test`. Bez `TEST_DATABASE_URL` ti testovi se preskaču. Za ceo skup testova
 postavite i `JWT_SECRET_KEY` prema uputstvu iznad. U direktorijumu `engine/` koristite Python 3.12 sa zavisnostima iz
 `requirements.txt`, zasebnu praznu testnu bazu i testni Redis. Postavite
@@ -542,6 +640,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] Redis integracija
 - [x] REST API komunikacija
 - [x] Registracija korisnika preko REST API-ja
+- [x] JWT prijava, trenutni korisnik i autorizacija po ulogama
 - [x] WebSocket komunikacija
 - [x] Dockerizacija svih komponenti
 - [x] Konfiguracija environment promenljivih
@@ -551,7 +650,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 
 ### Planirane funkcionalnosti
 
-- [ ] Prijava i odjava korisnika
+- [ ] Ograničavanje pokušaja prijave, odjava i opoziv tokena
 - [ ] Upravljanje korisničkim profilima
 - [ ] Upravljanje korisničkim ulogama
 - [ ] Administratorski panel

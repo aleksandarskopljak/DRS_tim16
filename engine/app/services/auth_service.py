@@ -1,3 +1,6 @@
+from secrets import token_urlsafe
+
+from flask_jwt_extended import create_access_token
 from psycopg2.errorcodes import UNIQUE_VIOLATION
 from sqlalchemy.exc import IntegrityError
 
@@ -46,3 +49,22 @@ def register_user(data: dict) -> dict:
             raise EmailAlreadyExists from None
         raise
     return result
+
+
+class InvalidCredentials(Exception):
+    pass
+
+
+# Generate once per process, using the same scrypt settings as real accounts.
+_fallback_user = User()
+_fallback_user.set_password(token_urlsafe(32))
+
+
+def login_user(data: dict) -> tuple[str, dict]:
+    user = UserRepository().get_by_email(data["email"])
+    password_matches = (user or _fallback_user).check_password(data["password"])
+    if user is None or not password_matches:
+        raise InvalidCredentials
+
+    token = create_access_token(identity=str(user.id))
+    return token, serialize_auth_user(user)
