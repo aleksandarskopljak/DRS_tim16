@@ -6,6 +6,7 @@ from app.schemas.auth_schema import (
     ValidationError, serialize_auth_user, validate_login, validate_registration,
 )
 from app.services.auth_service import EmailAlreadyExists, InvalidCredentials, login_user, register_user
+from app.services.login_protection import LoginBlocked, ProtectionUnavailable
 from app.utils.responses import error_response, validation_error_response
 
 
@@ -39,9 +40,13 @@ def login():
         token, user = login_user(data)
     except ValidationError as exc:
         return validation_error_response(exc.fields)
+    except LoginBlocked as exc:
+        response, status = error_response("LOGIN_TEMPORARILY_BLOCKED")
+        response.headers["Retry-After"] = str(exc.retry_after)
+        return response, status
     except InvalidCredentials:
         return error_response("INVALID_CREDENTIALS")
-    except (OperationalError, TimeoutError):
+    except (ProtectionUnavailable, OperationalError, TimeoutError):
         return error_response("SERVICE_UNAVAILABLE")
     except Exception as exc:
         current_app.logger.error("Login failed (%s)", type(exc).__name__)

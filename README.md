@@ -355,12 +355,12 @@ brojevi do 2147483647, bez vodećih nula.
 | JWT_TOKEN_LOCATION | headers | Dozvoljen je samo prenos zaglavljem |
 | JWT_HEADER_NAME | Authorization | Naziv HTTP zaglavlja |
 | JWT_HEADER_TYPE | Bearer | Prefiks tokena |
-| AUTH_MAX_FAILED_ATTEMPTS | 3 | Prag za buduću blokadu |
+| AUTH_MAX_FAILED_ATTEMPTS | 3 | Prag za blokadu |
 | AUTH_LOCKOUT_SECONDS | 900 | Redis TTL blokade u sekundama |
 | AUTH_FAILED_ATTEMPTS_WINDOW_SECONDS | 900 | Redis TTL brojača u sekundama |
 
 Dužina ključa ne garantuje slučajnost. Koristite generator iz uputstva
-za pokretanje. Redis pravila još nisu aktivna.
+za pokretanje.
 
 ## Registracija korisnika (Faza 3)
 
@@ -423,7 +423,7 @@ Token je u primeru zamenjen oznakom.
 ```
 
 Email se normalizuje kao pri registraciji. Pogrešna lozinka i nepoznat
-email daju isti odgovor 401 INVALID_CREDENTIALS. Neispravan JSON i greške
+email imaju ista pravila brojanja i vraćaju 401 INVALID_CREDENTIALS do praga. Neispravan JSON i greške
 validacije vraćaju 400 VALIDATION_ERROR. Za nepoznatu adresu servis proverava
 rezervni scrypt heš koji generiše jednom po procesu.
 
@@ -486,9 +486,104 @@ def autor_ili_admin():
 - Učitavanje korisnika može već otvoriti SQLAlchemy transakciju. Pri upisu
   koristite postojeću sesiju i upravljajte commit/rollback u servisu.
 
-Ograničavanje pokušaja prijave, privremena blokada, odjava i opoziv tokena
-još nisu implementirani. Token se ne obnavlja automatski. Brisanje tokena
+Odjava i opoziv tokena još nisu implementirani. Token se ne obnavlja automatski. Brisanje tokena
 kod klijenta ne poništava druge kopije tog tokena.
+
+## Privremena blokada prijave (Faza 5)
+
+Pravila važe za `POST /api/auth/login` i za postojeće i za nepostojeće
+adrese. Prve dve pogrešne prijave vraćaju 401 INVALID_CREDENTIALS.
+Treća pokreće blokadu. Tokom blokade čak i ispravna lozinka daje 429
+bez JWT-a. Primer odgovora odmah po aktiviranju sa podrazumevanim vrednostima
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 900
+Content-Type: application/json
+
+{"error":{"code":"LOGIN_TEMPORARILY_BLOCKED","message":"Prijava je privremeno blokirana."}}
+```
+
+`Retry-After` daje preostali broj sekundi, zaokružen naviše iz Redis PTTL.
+Ponovljeni pokušaji ne pomeraju rok. Posle isteka sledeća prijava počinje
+novi ciklus. Neispravan JSON i greške validacije vraćaju 400 pre pristupa
+Redis-u. Greške baze ili servera ne računaju se kao pogrešna lozinka.
+
+### Stanje i redosled operacija
+
+Sve instance koriste isti Redis i iste vrednosti iz okruženja. Ključ je
+`auth:login:<sha256>`, gde je sufiks heksadecimalni SHA-256 nad UTF-8
+bajtovima emaila nakon `strip().lower()`. Jedan ključ sprečava neslaganje
+dva stanja. Ne čuva email, lozinku ili token. Heš nije šifrovanje i za
+poznatu adresu moguće je izračunati isti ključ.
+
+| Vrednost | Trajanje |
+|---|---|
+| Ključ ne postoji | Nema pokušaja ni blokade |
+| Pozitivan broj ispod AUTH_MAX_FAILED_ATTEMPTS (3) | Fiksni prozor od prve greške, AUTH_FAILED_ATTEMPTS_WINDOW_SECONDS (900 s) |
+| `locked` | Novi rok od trenutka dostizanja praga, AUTH_LOCKOUT_SECONDS (900 s) |
+
+Lua skripta prvo proverava blokadu pre PostgreSQL upita i scrypt provere.
+Posle provere kredencijala drugi atomski poziv ponovo čita stanje. Aktivna
+blokada uvek ima prednost. Pogrešna lozinka inicijalizuje brojač sa TTL-om,
+uvećava ga uz očuvanje roka ili ga zamenjuje blokadom. Ispravna lozinka
+briše samo neblokirani brojač.
+
+Drugi poziv je tačka odluke. Ako blokada nastane pre njega, prijava se
+odbija. Ako uspeh bude potvrđen prvi, naredna greška počinje novi ciklus.
+Potpisivanje JWT-a se obavlja posle te odluke. Kasnija blokada ne poništava
+već odobrenu prijavu ili postojeći token. Redis i izdavanje JWT-a nisu
+jedna transakcija. Sve instance moraju imati pristup istom stanju.
+
+Kada Redis nije dostupan ili stanje nije pouzdano, login vraća 503
+SERVICE_UNAVAILABLE bez tokena i bez lokalne zamene. Klijent ne ponavlja
+automatski operaciju posle nejasnog ishoda jer je Redis možda već izvršio
+upis. Registracija i `/api/auth/me` nemaju ovu proveru. Zavisnosti sistema
+i dalje se proveravaju kroz `/api/health/dependencies`.
+
+Neko ko zna adresu može namerno izazvati privremenu blokadu tuđeg naloga.
+Ograničenje po adresi ne pokriva veliki broj različitih adresa niti
+garantuje zaštitu od iscrpljivanja resursa ili svih pokušaja pogađanja
+lozinke. Gubitak ili izbacivanje ključeva iz Redis-a može ukloniti zaštitu
+pre roka. Koristite odgovarajuću perzistenciju i pratite memoriju.
+
+### Lokalna provera u PowerShell-u
+
+Iz korena projekta pokrenite servis sa primenjenom migracijom. Koristite
+samo lokalno testno okruženje. Primer koristi nasumičnu nepostojeću
+adresu. Očekivani niz je 401, 401, 429, 429.
+
+```powershell
+docker compose up -d --build engine
+docker compose exec engine flask --app run db upgrade
+$email = "$([guid]::NewGuid().ToString('N'))@example.org"
+$body = @{ email = $email; password = [guid]::NewGuid().ToString('N') } | ConvertTo-Json
+$sha = [Security.Cryptography.SHA256]::Create()
+$digest = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($email))
+$sha.Dispose()
+$key = "auth:login:" + ([BitConverter]::ToString($digest)).Replace("-", "").ToLowerInvariant()
+1..4 | ForEach-Object {
+    try {
+        $null = Invoke-RestMethod -Uri "http://localhost:5000/api/auth/login" -Method Post -ContentType "application/json" -Body $body
+    } catch {
+        if (-not $_.Exception.Response) { throw }
+        [int]$_.Exception.Response.StatusCode
+        $_.Exception.Response.Headers
+        $_.ErrorDetails.Message
+    }
+    docker compose exec -T redis redis-cli GET $key
+    docker compose exec -T redis redis-cli TTL $key
+}
+```
+
+Ključ ističe sam. Za automatizovane testove koristite izolovane servise
+prema odeljku o testiranju. Iz direktorijuma `engine` sa već postavljenim
+testnim promenljivama i instaliranim zavisnostima pokrenite
+
+```powershell
+python -m pytest -v tests/test_login_protection.py
+python -m pytest -q
+```
 
 ## Docker komande
 
@@ -532,21 +627,37 @@ docker compose logs -f client
 
 ### Backend testovi
 
-```bash
-docker compose exec engine python -m pytest -v
-```
-
-Testovi modela, repozitorijuma, registracije i autentifikacije zahtevaju zasebnu PostgreSQL bazu čije se ime završava sa
-`_test`. Bez `TEST_DATABASE_URL` ti testovi se preskaču. Za ceo skup testova
-postavite i `JWT_SECRET_KEY` prema uputstvu iznad. U direktorijumu `engine/` koristite Python 3.12 sa zavisnostima iz
-`requirements.txt`, zasebnu praznu testnu bazu i testni Redis. Postavite
-`TEST_DATABASE_URL` i `REDIS_URL` na njihove adrese, pa u Bash sesiji pokrenite
+Za integracione testove pokrenite zasebne kontejnere na lokalnom računaru.
+Koristite Python 3.12 sa zavisnostima iz `engine/requirements.txt`. Ne menjajte
+razvojne `REDIS_URL` i `DATABASE_URL`. Primer za Bash iz direktorijuma `engine/`
+koristi privremene kontejnere bez razvojnih volumena. Sačekajte da PostgreSQL
+bude spreman pre migracije.
 
 ```bash
-export DATABASE_URL="${TEST_DATABASE_URL:?Postavite URL izolovane testne baze}"
-flask --app run db upgrade
+export POSTGRES_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+docker run --rm -d --name drs-test-pg -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=drs_test postgres:17-alpine
+docker run --rm -d --name drs-test-redis -p 127.0.0.1:56379:6379 redis:7-alpine
+export TEST_DATABASE_URL="postgresql+psycopg2://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/drs_test"
+export TEST_REDIS_URL=redis://127.0.0.1:56379/0
+export TEST_REDIS_RUN_ID="$(docker exec drs-test-redis redis-cli --raw INFO server | tr -d '\r' | sed -n 's/^run_id://p')"
+export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+docker exec drs-test-pg pg_isready -U postgres -d drs_test
+DATABASE_URL="$TEST_DATABASE_URL" flask --app run db upgrade
 python -m pytest -v
+docker stop drs-test-redis drs-test-pg
 ```
+
+Zajednički fixture za integracione testove zahteva PostgreSQL bazu sa
+sufiksom `_test`, različitim imenom od razvojne baze i bez URL opcija.
+Redis adresa mora biti oblika `redis://127.0.0.1:<port>/0`. Port mora biti
+različit od 6379 i razvojnog porta, čak i za drugi naziv hosta ili broj baze.
+Bez eksplicitnih testnih vrednosti priprema testa se prekida pre Redis komandi.
+
+Uzmite `TEST_REDIS_RUN_ID` direktno iz namenskog kontejnera posle svakog
+pokretanja. Nemojte ga izvoditi iz URL-a koji proveravate. Pre upisa fixture
+poredi identitet procesa dobijen komandom `INFO server` sa očekivanim.
+Čišćenje obuhvata samo ključeve generisane za konkretan test. Ne menjajte
+kontejnere ili prosleđivanje portova dok testovi rade.
 
 Četiri osnovna infrastrukturna testa obuhvataju
 
@@ -640,6 +751,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] Redis integracija
 - [x] REST API komunikacija
 - [x] Registracija korisnika preko REST API-ja
+- [x] Redis evidencija neuspešnih prijava i privremena blokada
 - [x] JWT prijava, trenutni korisnik i autorizacija po ulogama
 - [x] WebSocket komunikacija
 - [x] Dockerizacija svih komponenti
@@ -650,7 +762,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 
 ### Planirane funkcionalnosti
 
-- [ ] Ograničavanje pokušaja prijave, odjava i opoziv tokena
+- [ ] Odjava i opoziv tokena
 - [ ] Upravljanje korisničkim profilima
 - [ ] Upravljanje korisničkim ulogama
 - [ ] Administratorski panel

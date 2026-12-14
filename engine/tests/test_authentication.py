@@ -1,7 +1,6 @@
 import json
 from datetime import timedelta
 from secrets import token_urlsafe
-from uuid import uuid4
 
 import pytest
 from flask_jwt_extended import create_access_token, decode_token
@@ -27,26 +26,6 @@ def protected_views(app):
     for role in UserRole:
         app.add_url_rule(f"/test/{role.value}", role.value, roles_required(role)(identity))
     app.add_url_rule("/test/shared", "shared", roles_required(UserRole.AUTHOR, UserRole.ADMIN)(identity))
-
-
-@pytest.fixture
-def client(app):
-    return app.test_client()
-
-
-@pytest.fixture
-def account(app, client):
-    credentials = {"email": f"{uuid4().hex}@example.org", "password": token_urlsafe(24)}
-    response = client.post("/api/auth/register", json={
-        **credentials, "first_name": "Ana", "last_name": "Ivić", "date_of_birth": "2000-02-29",
-        "gender": "FEMALE", "country": "Srbija", "street": "Glavna", "street_number": "12A",
-    })
-    assert response.status_code == 201
-    try:
-        yield credentials, response.json["user"]
-    finally:
-        with app.app_context(), db.engine.begin() as connection:
-            connection.execute(delete(User).where(User.email == credentials["email"]))
 
 
 def bearer(token):
@@ -93,7 +72,7 @@ def test_login_and_me(app, client, account, caplog):
     assert token not in caplog.text
 
 
-def test_indistinguishable_failures(client, account, monkeypatch, caplog):
+def test_indistinguishable_failures(client, account, monkeypatch, caplog, login_email):
     credentials, _ = account
     checked = []
     original = User.check_password
@@ -107,7 +86,7 @@ def test_indistinguishable_failures(client, account, monkeypatch, caplog):
     invalid = client.post(LOGIN, json=dict(credentials, password=wrong))
     assert_error(invalid, 401, "INVALID_CREDENTIALS")
     for _ in range(2):
-        missing = client.post(LOGIN, json=dict(credentials, email=f"{uuid4().hex}@example.org"))
+        missing = client.post(LOGIN, json=dict(credentials, email=login_email()))
         assert_error(missing, 401, "INVALID_CREDENTIALS")
         assert invalid.data == missing.data
     assert len(checked) == 3 and checked[0] != checked[1] == checked[2]

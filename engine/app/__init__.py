@@ -4,6 +4,8 @@ from flask import Flask
 from flask_cors import CORS
 from dotenv import load_dotenv
 from redis import Redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 from app.extensions import db, migrate, jwt, socketio
 from app.middleware.auth import register_jwt_callbacks
@@ -36,6 +38,8 @@ def create_app(test_config=None):
         app.config["REDIS_URL"],
         decode_responses=True,
         socket_connect_timeout=3,
+        # Never replay a failed-attempt increment after an ambiguous timeout.
+        retry=Retry(NoBackoff(), 0),
         socket_timeout=3
     )
 

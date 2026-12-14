@@ -1,19 +1,4 @@
-from secrets import token_urlsafe
-
-import pytest
-
-from app import create_app
 from app.extensions import socketio
-
-
-@pytest.fixture
-def app():
-    return create_app({"TESTING": True, "JWT_SECRET_KEY": token_urlsafe(32)})
-
-
-@pytest.fixture
-def client(app):
-    return app.test_client()
 
 
 def test_health_endpoint(client):

@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import User, UserRole
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth_schema import serialize_auth_user
+from app.services.login_protection import check_lockout, finish_attempt
 
 
 class EmailAlreadyExists(Exception):
@@ -61,9 +62,13 @@ _fallback_user.set_password(token_urlsafe(32))
 
 
 def login_user(data: dict) -> tuple[str, dict]:
-    user = UserRepository().get_by_email(data["email"])
+    email = data["email"]
+    check_lockout(email)
+    user = UserRepository().get_by_email(email)
     password_matches = (user or _fallback_user).check_password(data["password"])
-    if user is None or not password_matches:
+    successful = user is not None and password_matches
+    finish_attempt(email, successful=successful)
+    if not successful:
         raise InvalidCredentials
 
     token = create_access_token(identity=str(user.id))
