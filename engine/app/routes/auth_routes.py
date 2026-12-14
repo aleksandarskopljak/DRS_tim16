@@ -1,12 +1,14 @@
 from flask import Blueprint, current_app, jsonify, request
+from flask_jwt_extended import get_jwt
 from sqlalchemy.exc import OperationalError, TimeoutError
 
 from app.middleware.auth import auth_required, get_current_user
 from app.schemas.auth_schema import (
     ValidationError, serialize_auth_user, validate_login, validate_registration,
 )
-from app.services.auth_service import EmailAlreadyExists, InvalidCredentials, login_user, register_user
+from app.services.auth_service import EmailAlreadyExists, InvalidCredentials, login_user, logout_user, register_user
 from app.services.login_protection import LoginBlocked, ProtectionUnavailable
+from app.services.token_revocation import AccessExpired, RevocationUnavailable
 from app.utils.responses import error_response, validation_error_response
 
 
@@ -65,5 +67,23 @@ def me():
     except Exception as exc:
         current_app.logger.error("User serialization failed (%s)", type(exc).__name__)
         return error_response("INTERNAL_ERROR")
+    response.cache_control.no_store = True
+    return response
+
+
+@auth_bp.post("/logout")
+@auth_required()
+def logout():
+    try:
+        if not logout_user(get_jwt()):
+            return error_response("TOKEN_REVOKED")
+    except AccessExpired:
+        return error_response("TOKEN_EXPIRED")
+    except RevocationUnavailable:
+        return error_response("SERVICE_UNAVAILABLE")
+    except Exception as exc:
+        current_app.logger.error("Logout failed (%s)", type(exc).__name__)
+        return error_response("INTERNAL_ERROR")
+    response = jsonify(message="Odjava je uspješna.")
     response.cache_control.no_store = True
     return response

@@ -9,6 +9,7 @@ from app.models import User, UserRole
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth_schema import serialize_auth_user
 from app.services.login_protection import check_lockout, finish_attempt
+from app.services.token_revocation import revoke
 
 
 class EmailAlreadyExists(Exception):
@@ -73,3 +74,7 @@ def login_user(data: dict) -> tuple[str, dict]:
 
     token = create_access_token(identity=str(user.id))
     return token, serialize_auth_user(user)
+
+
+def logout_user(claims: dict) -> bool:
+    return revoke(claims)

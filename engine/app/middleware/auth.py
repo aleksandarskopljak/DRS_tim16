@@ -10,6 +10,7 @@ from sqlalchemy.exc import OperationalError, TimeoutError
 from app.extensions import jwt
 from app.models import UserRole
 from app.repositories.user_repository import UserRepository
+from app.services.token_revocation import InvalidAccessClaims, RevocationUnavailable, is_revoked
 from app.utils.responses import error_response
 
 
@@ -23,6 +24,14 @@ def register_jwt_callbacks():
     def expired(header, claims):
         return error_response("TOKEN_EXPIRED")
 
+    @jwt.token_in_blocklist_loader
+    def blocked(header, claims):
+        return is_revoked(claims)
+
+    @jwt.revoked_token_loader
+    def revoked(header, claims):
+        return error_response("TOKEN_REVOKED")
+
     @jwt.user_lookup_error_loader
     def missing_user(header, claims):
         return error_response("UNAUTHORIZED")
@@ -35,8 +44,6 @@ def register_jwt_callbacks():
         # users.id is a PostgreSQL INTEGER. Reject out-of-range IDs before querying.
         if int(identity) > 2**31 - 1:
             return None
-        if not claims.get("exp") or not claims.get("jti") or claims.get("type") != "access":
-            return None
         return UserRepository().get_by_id(int(identity))
 
 
@@ -48,7 +55,9 @@ def auth_required():
                 verify_jwt_in_request()
             except (JWTExtendedException, InvalidTokenError):
                 raise  # Flask-JWT-Extended dispatches to the callbacks above.
-            except (OperationalError, TimeoutError):
+            except InvalidAccessClaims:
+                return error_response("UNAUTHORIZED")
+            except (RevocationUnavailable, OperationalError, TimeoutError):
                 return error_response("SERVICE_UNAVAILABLE")
             except Exception as exc:
                 current_app.logger.error("Authentication failed (%s)", type(exc).__name__)

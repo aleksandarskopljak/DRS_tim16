@@ -486,8 +486,65 @@ def autor_ili_admin():
 - Učitavanje korisnika može već otvoriti SQLAlchemy transakciju. Pri upisu
   koristite postojeću sesiju i upravljajte commit/rollback u servisu.
 
-Odjava i opoziv tokena još nisu implementirani. Token se ne obnavlja automatski. Brisanje tokena
-kod klijenta ne poništava druge kopije tog tokena.
+## Odjava i opoziv access tokena (Faza 6)
+
+```http
+POST /api/auth/logout HTTP/1.1
+Authorization: Bearer <access_token>
+```
+
+```http
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+
+{"message":"Odjava je uspješna."}
+```
+
+Telo nije potrebno. Identitet i token određuje samo validirano zaglavlje.
+Brisanje lokalne kopije ne sprečava upotrebu drugih kopija. Odjava na serveru
+opoziva sve kopije tog tokena. Ostali tokeni istog korisnika ostaju važeći.
+
+Flask-JWT-Extended kroz `token_in_blocklist_loader` proverava svaki zaštićeni
+HTTP zahtev, uključujući `/me`, odjavu, `auth_required` i `roles_required`.
+Redis čuva samo `auth:revoked:<jti>` sa vrednošću `1`. Identifikator `jti`
+je kanonski UUID v4 iz izdatog tokena. `exp` je vreme isteka u Unix sekundama.
+Rok je `ceil(exp + JWT_DECODE_LEEWAY)` u sekundama (podrazumevano odstupanje 0).
+Satovi aplikacije i Redis servisa moraju biti usklađeni. Ako je rok prošao
+pri proveri neposredno pre upisa, odgovor je 401 TOKEN_EXPIRED. Ako istekne
+tokom upisa, potvrđeni upis može vratiti 200 i zapis odmah isteći.
+
+Atomski `SET key 1 NX EXAT rok` je tačka opoziva. Prvi upis uspeva, a
+konkurentni ili kasniji pokušaji ne menjaju rok. Ponovna upotreba pre isteka
+daje HTTP 401 i `{"error":{"code":"TOKEN_REVOKED","message":"Token je opozvan."}}`.
+Nedostajući ili neispravan token daje 401 UNAUTHORIZED. Nedovoljna uloga daje
+403 FORBIDDEN. Nedostupna baza ili Redis pri potrebnoj proveri, kao i nepotvrđen
+upis, daju 503 SERVICE_UNAVAILABLE. Ako je odgovor izgubljen, zapis možda postoji.
+Neočekivane greške daju 500 INTERNAL_ERROR.
+
+Zahtev koji je već prošao proveru može završiti rad. WebSocket veze zahtevaju
+posebnu autorizaciju i proveru opoziva. Gubitak ili izbacivanje ključeva može
+ponovo omogućiti pristup do isteka tokena. Obezbedite perzistenciju, dovoljno
+memorije i politiku bez izbacivanja ključeva.
+
+### PowerShell provera odjave
+
+Na lokalnom testnom servisu koristite postojeći testni nalog. Ne ispisujte token.
+
+```powershell
+$base = "http://localhost:5000/api/auth"
+$c = Get-Credential -Message "Unesite testni email i lozinku"
+$body = @{email=$c.UserName; password=$c.GetNetworkCredential().Password} | ConvertTo-Json
+$login = Invoke-RestMethod "$base/login" -Method Post -ContentType application/json -Body $body
+$h = @{Authorization="Bearer $($login.access_token)"}
+Invoke-RestMethod "$base/me" -Headers $h
+Invoke-RestMethod "$base/logout" -Headers $h -Method Post
+try { Invoke-RestMethod "$base/me" -Headers $h } catch { $_.ErrorDetails.Message }
+Remove-Variable c,body,login,h
+```
+
+Za automatsku proveru pratite odeljak „Backend testovi“. Posle svakog
+restarta osvežite identifikator namenskog Redis procesa pre pokretanja pytest-a.
 
 ## Privremena blokada prijave (Faza 5)
 
@@ -538,7 +595,7 @@ jedna transakcija. Sve instance moraju imati pristup istom stanju.
 Kada Redis nije dostupan ili stanje nije pouzdano, login vraća 503
 SERVICE_UNAVAILABLE bez tokena i bez lokalne zamene. Klijent ne ponavlja
 automatski operaciju posle nejasnog ishoda jer je Redis možda već izvršio
-upis. Registracija i `/api/auth/me` nemaju ovu proveru. Zavisnosti sistema
+upis. Registracija ne zahteva Redis. `/api/auth/me` zahteva proveru opoziva. Zavisnosti sistema
 i dalje se proveravaju kroz `/api/health/dependencies`.
 
 Neko ko zna adresu može namerno izazvati privremenu blokadu tuđeg naloga.
@@ -752,6 +809,7 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] REST API komunikacija
 - [x] Registracija korisnika preko REST API-ja
 - [x] Redis evidencija neuspešnih prijava i privremena blokada
+- [x] Odjava i opoziv tokena
 - [x] JWT prijava, trenutni korisnik i autorizacija po ulogama
 - [x] WebSocket komunikacija
 - [x] Dockerizacija svih komponenti
@@ -762,7 +820,6 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 
 ### Planirane funkcionalnosti
 
-- [ ] Odjava i opoziv tokena
 - [ ] Upravljanje korisničkim profilima
 - [ ] Upravljanje korisničkim ulogama
 - [ ] Administratorski panel
