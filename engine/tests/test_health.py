@@ -1,20 +1,4 @@
-import pytest
-
-from app import create_app
 from app.extensions import socketio
-
-
-@pytest.fixture
-def app():
-    application = create_app()
-    application.config.update(TESTING=True)
-
-    return application
-
-
-@pytest.fixture
-def client(app):
-    return app.test_client()
 
 
 def test_health_endpoint(client):
