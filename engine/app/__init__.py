@@ -7,6 +7,7 @@ from redis import Redis
 from redis.backoff import NoBackoff
 from redis.retry import Retry
 
+from app.cli import create_admin_command
 from app.extensions import db, migrate, jwt, socketio
 from app.middleware.auth import register_jwt_callbacks
 from app.routes.auth_routes import auth_bp
@@ -58,5 +59,6 @@ def create_app(test_config=None):
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.cli.add_command(create_admin_command)
 
     return app

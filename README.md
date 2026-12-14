@@ -486,6 +486,43 @@ def autor_ili_admin():
 - Učitavanje korisnika može već otvoriti SQLAlchemy transakciju. Pri upisu
   koristite postojeću sesiju i upravljajte commit/rollback u servisu.
 
+## Inicijalni administrator (Faza 7)
+
+Iz korena projekta u PowerShell terminalu, sa podešenim okruženjem i
+pristupom odgovarajućoj bazi, pokrenite sledeće komande. Pre kreiranja
+naloga proverite da je migracija na oznaci `head`.
+
+```powershell
+docker compose up -d --build engine
+docker compose exec engine flask --app run db upgrade
+docker compose exec engine flask --app run db current
+docker compose exec engine flask --app run create-admin
+$LASTEXITCODE
+```
+
+Koristite interaktivni terminal bez preusmeravanja ulaza. Sva polja su
+skrivena. Redom unesite ime, prezime, email, datum rođenja (YYYY-MM-DD),
+pol (MALE, FEMALE ili OTHER), državu, ulicu, broj, lozinku (12–128 znakova)
+i potvrdu lozinke. Koristite jedinstvenu lozinku iz menadžera lozinki.
+Ne stavljajte je u argumente komande ili projektne fajlove.
+
+Uspeh daje izlazni kod 0, greška nenulti kod. Za zauzet email komanda
+odbija kreiranje bez promene uloge ili lozinke. Posle prekida veze proverite
+ishod pre ponavljanja. Svaka nova adresa može dobiti zaseban ADMIN nalog.
+Ograničite pristup Docker servisu i CLI-u na ovlašćene operatere.
+Pokretanje aplikacije samo po sebi ne kreira administratora.
+
+### Integracija za ostale članove tima
+
+Administrator koristi isti `POST /api/auth/login` i Bearer zaglavlje kao
+ostali korisnici. Javna registracija kreira samo HIKER naloge. Za
+administrativne HTTP rute koristite `@roles_required(UserRole.ADMIN)`.
+Za rute svih prijavljenih korisnika koristite `@auth_required()`.
+Identitet uzmite iz `get_current_user()` nakon provere tokena. U servisnom
+sloju zasebno proverite vlasništvo nad resursom gde je potrebno.
+Ne preuzimajte ulogu iz tela zahteva. Testna administratorska ruta postoji
+samo tokom testiranja.
+
 ## Odjava i opoziv access tokena (Faza 6)
 
 ```http

@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models import User, UserRole
 from app.repositories.user_repository import UserRepository
-from app.schemas.auth_schema import serialize_auth_user
+from app.schemas.auth_schema import serialize_auth_user, validate_registration
 from app.services.login_protection import check_lockout, finish_attempt
 from app.services.token_revocation import revoke
 
@@ -18,6 +18,15 @@ class EmailAlreadyExists(Exception):
 
 def register_user(data: dict) -> dict:
     """Persist validated registration data and return the public user fields."""
+    return _create_user(data, UserRole.HIKER)
+
+
+def create_admin(data: dict) -> None:
+    """Create a new administrator from interactive CLI input."""
+    _create_user(validate_registration(data), UserRole.ADMIN)
+
+
+def _create_user(data: dict, role: UserRole) -> dict:
     repository = UserRepository()
     try:
         with db.session.begin():
@@ -33,7 +42,7 @@ def register_user(data: dict) -> dict:
                 country=data["country"],
                 street=data["street"],
                 street_number=data["street_number"],
-                role=UserRole.HIKER,
+                role=role,
             )
             user.set_password(data["password"])
             repository.add(user)
