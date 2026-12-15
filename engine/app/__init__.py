@@ -46,7 +46,8 @@ def create_app(test_config=None):
 
     CORS(
         app,
-        origins=[app.config["CLIENT_URL"]]
+        origins=[app.config["CLIENT_URL"]],
+        expose_headers=["Retry-After"],
     )
 
     socketio.init_app(

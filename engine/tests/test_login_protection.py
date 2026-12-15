@@ -252,3 +252,18 @@ def test_success_before_pending_failure(app, client, credentials, cache, monkeyp
             resume.set()
         assert_error(pending.result(), 401, "INVALID_CREDENTIALS")
     assert cache.get(login_key(email)) == "1"
+
+
+def test_retry_after_cors(app, client, credentials):
+    origin = app.config["CLIENT_URL"]
+    for status in (401, 401, 429):
+        response = client.post(LOGIN, headers={"Origin": origin},
+                               json=dict(credentials, password="wrong"))
+        assert response.status_code == status
+    assert blocked(response) == 900
+    assert response.headers["Access-Control-Allow-Origin"] == origin
+    assert "Retry-After" in response.headers["Access-Control-Expose-Headers"]
+    denied = client.post(LOGIN, headers={"Origin": "https://other.invalid"}, json=credentials)
+    assert blocked(denied) > 0
+    assert "Access-Control-Allow-Origin" not in denied.headers
+    assert "Access-Control-Expose-Headers" not in denied.headers

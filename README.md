@@ -11,8 +11,10 @@ sistemi na Fakultetu tehničkih nauka.
 - Tim: 16
 - Tema: Platforma za razmenu planinarskih staza i uspona
 
-Trenutna verzija predstavlja početni projektni template
-namenjen daljem timskom razvoju.
+Za KT1 su dostupni registracija, prijava, odjava i kontrola pristupa.
+Za prvi start pratite [pokretanje projekta](#pokretanje-projekta).
+Za integraciju novih modula pogledajte [Flask dekoratore](#upotreba-u-ostalim-modulima)
+i [React rute i API klijent](#api-i-rute-za-tim).
 
 ## Tehnologije
 
@@ -80,6 +82,7 @@ DRS_tim16/
 │   │   ├── api/
 │   │   ├── assets/
 │   │   ├── components/
+│   │   ├── routes/
 │   │   ├── pages/
 │   │   ├── hooks/
 │   │   ├── context/
@@ -101,9 +104,11 @@ DRS_tim16/
 │   │   ├── middleware/
 │   │   ├── workers/
 │   │   ├── utils/
+│   │   ├── cli.py
 │   │   ├── config.py
 │   │   ├── extensions.py
 │   │   └── __init__.py
+│   ├── migrations/
 │   ├── tests/
 │   ├── .dockerignore
 │   ├── Dockerfile
@@ -168,10 +173,15 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"
 Lokalni `.env` fajl ne sme se slati na GitHub. Sve instance istog sistema
 moraju koristiti isti tajni ključ. Primer iz `.env.example` je nevažeći.
 
+Pre prvog pokretanja generišite zasebnu lozinku za `POSTGRES_PASSWORD`
+istom komandom i ažurirajte lozinku u lokalnom `DATABASE_URL`. Compose
+sam formira adresu baze sa hostom `database`. Promena vrednosti u `.env`
+ne menja lozinku u već inicijalizovanom PostgreSQL volumenu.
+
 ### 4. Pokretanje Docker kontejnera
 
 ```bash
-docker compose up --build -d
+docker compose up --build -d --wait
 ```
 
 ### 5. Provera statusa kontejnera
@@ -187,19 +197,35 @@ Potrebno je da budu pokrenuta četiri kontejnera:
 - drs_database
 - drs_redis
 
-### 6. Pristup aplikaciji
+### 6. Migracije i prvi nalog
+
+Pre prve registracije i posle promene šeme pokrenite iz korena projekta
+
+```bash
+docker compose exec engine flask --app run db upgrade
+docker compose exec engine flask --app run db current
+docker compose exec engine flask --app run db check
+```
+
+Proverite da je aktivna revizija označena sa `head` i da nema razlika
+između modela i šeme. Health provera testira vezu, ali ne proverava tabele.
+Na `/register` kreirajte HIKER nalog. Za ADMIN koristite zasebnu adresu i
+[interaktivnu CLI komandu](#inicijalni-administrator-faza-7).
+
+### 7. Pristup aplikaciji
 
 | Komponenta | Adresa |
 |---|---|
 | React Client | http://localhost:5173 |
-| Flask Engine | http://localhost:5000 |
+| Prijava | http://localhost:5173/login |
+| Registracija | http://localhost:5173/register |
+| Status sistema | http://localhost:5173/health |
 | Health API | http://localhost:5000/api/health |
 | Dependencies API | http://localhost:5000/api/health/dependencies |
 
-Na početnoj stranici aplikacije prikazuje se status
-svih komponenti sistema i WebSocket komunikacije.
-
-Sve stavke treba da imaju status Connected.
+Početna stranica prikazuje prijavljenog korisnika i odjavu. Bez sesije
+otvara se prijava. Na javnoj stranici `/health` proverite HTTP i Socket.IO
+veze. Koristite `localhost` kao u `CLIENT_URL` zbog CORS provere.
 
 PostgreSQL i Redis dostupni su Engine servisu kroz
 internu Docker mrežu.
@@ -360,7 +386,8 @@ brojevi do 2147483647, bez vodećih nula.
 | AUTH_FAILED_ATTEMPTS_WINDOW_SECONDS | 900 | Redis TTL brojača u sekundama |
 
 Dužina ključa ne garantuje slučajnost. Koristite generator iz uputstva
-za pokretanje.
+za pokretanje. Uz postojeći React klijent zadržite `JWT_HEADER_NAME=Authorization`
+i `JWT_HEADER_TYPE=Bearer`. Promena ovih vrednosti zahteva usklađivanje klijenta.
 
 ## Registracija korisnika (Faza 3)
 
@@ -760,7 +787,19 @@ kontejnere ili prosleđivanje portova dok testovi rade.
 - WebSocket konekcija.
 - WebSocket Ping/Pong komunikacija.
 
-Rezultat početnog testiranja: 4/4 uspešna testa.
+Cela komanda `python -m pytest -v` proverava i autentifikaciju, uloge,
+konkurentne zahteve, greške zavisnosti i izolaciju podataka.
+
+### Frontend testovi
+
+```bash
+docker compose exec client npm test
+```
+
+Testovi koriste simulirane odgovore. Za proveru stvarne veze prijavite se,
+osvežite stranicu i proverite da je uloga sačuvana. Otvorite `/admin`
+kao HIKER (očekuje se `/forbidden`) i kao ADMIN (pristup dozvoljen).
+Posle odjave proverite da otvaranje `/protected` vodi na prijavu.
 
 ### Frontend build
 
@@ -851,8 +890,10 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] WebSocket komunikacija
 - [x] Dockerizacija svih komponenti
 - [x] Konfiguracija environment promenljivih
-- [x] Osnovni automatski testovi
-- [x] Početna stranica za proveru statusa komponenti
+- [x] Backend i frontend automatski testovi
+- [x] CLI za kreiranje administratora
+- [x] Forme za prijavu i registraciju, obnova sesije i zaštita ruta
+- [x] Provera statusa komponenti na `/health`
 - [x] Projektna dokumentacija
 
 ### Planirane funkcionalnosti
@@ -890,3 +931,98 @@ razvojnom okruženju, a ne produkcijskom okruženju.
 ---
 
 Distribuirani računarski sistemi | Tim 16 | 2026/2027
+
+## Frontend autentifikacija (Faze 8–10)
+
+U direktorijumu `client` koristite Node 24.15.0 ili noviji iz serije 24. Na Windows-u ažurirajte 24.14.1 zbog zahteva jsdom i w3c-xmlserializer. Pokrenite
+`npm ci`, zatim `npm test`, `npm run build`, `npm run lint` i `npm audit`.
+Vitest izvršava TypeScript i React testove u jsdom okruženju uz React
+Testing Library. Testovi simuliraju API i Socket.IO. Za lokalni rad koristite
+`npm run dev`. Vite promenljive su navedene u `client/.env.example`.
+
+### Sesija
+
+`main.tsx` postavlja BrowserRouter i AuthProvider. Komponente čitaju
+`status`, `user`, opcionu funkciju `retry` i `clearSession` preko
+`useAuth()` iz `src/hooks/useAuth.ts`. Hook zahteva AuthProvider.
+Bez tokena stanje je `unauthenticated`. Provera počinje u stanju
+`initializing`. Samo potvrđeni serverski odgovor daje `authenticated`.
+Stanje `unavailable` blokira prikaz sadržaja i čuva token.
+U `main.tsx` AuthProvider koristi `getCurrentUser` iz `src/api/auth.ts`.
+Za integraciju
+koristite sledeće operacije iz `useAuth()` unutar komponente.
+
+- `await auth.register(input)` šalje devet polja RegisterRequest na
+  POST /auth/register. Ne šalje ulogu i ne prijavljuje korisnika.
+  Posle uspeha pozovite `navigate('/login', { replace: true })`.
+  Prikažite `fields` za VALIDATION_ERROR i obradite EMAIL_ALREADY_EXISTS.
+- `const path = await auth.login(input, location.state?.from)` poziva
+  POST /auth/login. Po uspehu pozovite `navigate(path, { replace: true })`.
+  Prihvataju se samo očekivana struktura korisnika i Bearer token.
+  INVALID_CREDENTIALS ne briše sesiju. Posle tri greške server vraća
+  429 LOGIN_TEMPORARILY_BLOCKED. Prikažite odbrojavanje samo ako postoji retryAfter.
+- GET /auth/me obnavlja sesiju posle osvežavanja. Za 503 ili prekid mreže
+  token ostaje sačuvan. Pozovite `auth.retry?.()` za novu proveru, uključujući
+  osvežavanje uloge. Prikaz odražava poslednju potvrđenu ulogu. Backend
+  proverava aktuelnu ulogu u bazi pri svakom zaštićenom zahtevu.
+- `await auth.logout()` poziva POST /auth/logout sa trenutnim tokenom.
+  Posle uspeha lokalna sesija je obrisana. TOKEN_EXPIRED i TOKEN_REVOKED
+  označavaju već nevažeći token. Kod 503 ili mrežne greške prikažite poruku
+  da opoziv nije potvrđen. Ponudite ponavljanje ili izričito lokalno brisanje
+  preko `auth.clearSession()`. Ne prikazujte potvrdu serverskog opoziva.
+- Zakašnjela prijava sa zastarelim rednim brojem daje SUPERSEDED.
+  Promena verzije tokena sprečava da stari rezultat provere ili uspešne
+  odjave zameni novu sesiju. INVALID_RESPONSE označava neispravan odgovor.
+  API funkcije same ne upravljaju navigacijom.
+
+`src/services/token.ts` drži token u memoriji i koristi sessionStorage za
+obnovu nakon osvežavanja kartice. Ako je pristup skladištu blokiran, radi
+samo memorija i raniji zapis možda neće moći da se ukloni. Ne čuvajte
+uloge ili korisničke podatke kao dokaz identiteta. sessionStorage je dostupan
+JavaScript-u i ne štiti od XSS napada. Ne beležite token niti Axios konfiguraciju.
+`clearSession()` čisti lokalno stanje. Serverski opoziv zahteva uspešan logout.
+
+### API i rute za tim
+
+Uvozite podrazumevani klijent iz `src/api/client.ts` i ugovore iz
+`src/types/auth.ts`. Koristite putanje relativne prema VITE_API_URL,
+npr. `/auth/me`. Klijent proverava poreklo i prefiks API putanje pre dodavanja
+Bearer zaglavlja. Prijava, registracija i health ne šalju token. Nema
+automatskog ponavljanja zahteva. Samo 401 za nevažeći, istekao ili opozvan
+trenutni token čisti sesiju. Greške imaju status (null bez odgovora), code,
+message i opciono fields i retryAfter u sekundama. Flask izlaže Retry-After
+preko Access-Control-Expose-Headers samo za dozvoljeni CLIENT_URL.
+Za lokalni rad koristite isti protokol, host i port kao u toj postavci.
+
+- `/health` prikazuje javni panel i postojeći Socket.IO health ping.
+- `/` prikazuje ime, ulogu i odjavu. Bez potvrđene sesije vodi na prijavu.
+- `/login`, `/register` i `/forbidden` su javne. Nepoznata ruta prikazuje 404 stranicu.
+- Ugnjezdite prijavljene rute pod `<ProtectedRoute />` kao `/protected`.
+- Za izbor uloga koristite `<RoleRoute allowed={['ADMIN']} />` kao za `/admin`.
+  Ne postoji automatsko nasleđivanje drugih uloga.
+- Pri preusmeravanju na prijavu čuva se `location.state.from`. Posle prijave
+  ponovo pozovite `returnPath(location.state?.from)` pre navigacije. Proširite
+  listu u `src/utils/returnPath.ts` samo poznatim internim putanjama.
+  Nepoznate vrednosti vode na `/`. Query i fragment se ne prenose.
+
+Frontend kontroliše prikaz. Backend mora proveriti token, trenutnu ulogu
+i dozvole za svaki zaštićeni zahtev.
+
+
+### Prijava, registracija i odjava (Faza 10)
+
+Pokrenite `docker compose up -d --build`, proverite migracije i otvorite
+`http://localhost:5173/register`. Unesite sva polja, datum u prošlosti i
+lozinku od 12 do 128 znakova. Potvrda se proverava samo u browseru.
+Server određuje ulogu. Posle registracije prijavite se na `/login`.
+Dugme sa okom menja vidljivost lozinke. Slanje je zaključano dok zahtev traje.
+
+Kod blokade odbrojavanje koristi Retry-After za unetu adresu. Bez zaglavlja
+prikazuje se poruka servera. Odbrojavanje važi dok je forma otvorena,
+a Redis kontroliše blokadu i posle osvežavanja. Za proveru obnove sesije
+osvežite početnu stranicu. Na `/admin` proverava se dozvola bez administratorskog
+panela. Ako odjava nije potvrđena, ponovite je ili izaberite lokalno brisanje.
+Lokalno brisanje ne opoziva token na serveru.
+
+Za proveru formi u direktorijumu `client` pokrenite
+`npm test -- src/pages/AuthPage.test.tsx`. Testovi koriste simulirani kontekst.

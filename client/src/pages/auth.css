@@ -1,0 +1,53 @@
+.auth {
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  min-height: 100svh;
+  background: #faf9f5;
+  color: #183b34;
+}
+.auth aside {
+  background: #254d45 url('../assets/summit.svg') center/cover;
+  color: #fff9e8;
+  padding: clamp(24px, 5vw, 88px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.auth strong { font-size: 22px; letter-spacing: -.5px; text-shadow: 0 1px 6px #153932 }
+.auth aside div { font: 500 clamp(36px, 4.7vw, 88px)/1.02 Georgia, serif; letter-spacing: -.04em }
+.auth section { margin: auto; padding: 40px 24px; width: min(100%, 456px); min-width: 0 }
+.auth h1 { font: bold 46px/1.1 Georgia, serif; letter-spacing: -.04em; color: inherit }
+.auth p { line-height: 1.55; color: #50625a; overflow-wrap: anywhere }
+.auth form { margin: 30px 0 22px }
+.auth fieldset { padding: 0; margin: 0; border: none; display: grid; gap: 18px; min-width: 0 }
+.auth fieldset > div { min-width: 0 }
+.auth label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 7px }
+.auth input, .auth select, .auth button {
+  font: inherit; color: inherit; width: 100%; min-height: 48px; border: 1px solid #b4c2b9;
+  border-radius: 9px; background: white; padding: 11px 14px;
+}
+.auth button { cursor: pointer; font-weight: bold }
+.auth .primary { margin: 24px 0 10px; background: #185445; color: white; border: none }
+.auth .primary:hover { background: #103d33 }
+.auth button:disabled { cursor: wait; opacity: .72 }
+.auth :focus-visible { outline: 3px solid #b25b20; outline-offset: 2px }
+.auth a { color: #145443; font-weight: bold; text-underline-offset: 4px }
+.auth .health-link { display: block; margin-top: 30px; font-size: 13px; color: #52665f }
+.auth small:not(:empty) { display: block; margin-top: 5px }
+.auth small, .auth [role=alert], .auth [role=timer] { color: #a23120 }
+.auth .secret { position: relative }
+.auth .secret input { padding-right: 50px }
+.auth .secret button { position: absolute; right: 0; top: 0; width: 48px; background: transparent; border: none }
+.auth .signup { width: min(100%, 640px) }
+.signup fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.signup .wide { grid-column: 1 / -1 }
+@media (max-width: 900px) {
+  .auth { grid-template-columns: 100%; grid-template-rows: 160px auto }
+  .auth aside { background-position: 50% 45%; padding: 24px }
+  .auth aside div { display: none }
+  .auth section { padding-top: 24px }
+}
+@media (max-width: 560px) {
+  .signup fieldset { grid-template-columns: 100% }
+  .auth h1 { font-size: 38px }
+}
