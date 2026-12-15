@@ -890,3 +890,55 @@ razvojnom okruženju, a ne produkcijskom okruženju.
 ---
 
 Distribuirani računarski sistemi | Tim 16 | 2026/2027
+
+## Frontend autentifikacija (Faza 8)
+
+U direktorijumu `client` koristite Node 24 kao u Dockerfile-u. Pokrenite
+`npm ci`, zatim `npm test`, `npm run build`, `npm run lint` i `npm audit`.
+Vitest izvršava TypeScript i React testove u jsdom okruženju uz React
+Testing Library. Testovi simuliraju API i Socket.IO. Za lokalni rad koristite
+`npm run dev`. Vite promenljive su navedene u `client/.env.example`.
+
+### Sesija
+
+`main.tsx` postavlja BrowserRouter i AuthProvider. Komponente čitaju
+`status`, `user`, opcionu funkciju `retry` i `clearSession` preko
+`useAuth()` iz `src/hooks/useAuth.ts`. Hook zahteva AuthProvider.
+Bez tokena stanje je `unauthenticated`. Provera počinje u stanju
+`initializing`. Samo potvrđeni serverski odgovor daje `authenticated`.
+Stanje `unavailable` blokira prikaz sadržaja i čuva token.
+U Fazi 9 prosledite stabilnu funkciju `verify` koja vraća
+`Promise<CurrentUserResponse>` sa /auth/me. Dok nije povezana,
+sačuvan token ostaje nepotvrđen. Login i registracija imaju privremene stranice.
+
+`src/services/token.ts` drži token u memoriji i koristi sessionStorage za
+obnovu nakon osvežavanja kartice. Ako je pristup skladištu blokiran, radi
+samo memorija i raniji zapis možda neće moći da se ukloni. Ne čuvajte
+uloge ili korisničke podatke kao dokaz identiteta. sessionStorage je dostupan
+JavaScript-u i ne štiti od XSS napada. Ne beležite token niti Axios konfiguraciju.
+`clearSession()` čisti lokalno stanje. Serverski opoziv zahteva uspešan logout.
+
+### API i rute za tim
+
+Uvozite podrazumevani klijent iz `src/api/client.ts` i ugovore iz
+`src/types/auth.ts`. Koristite putanje relativne prema VITE_API_URL,
+npr. `/auth/me`. Klijent proverava poreklo i prefiks API putanje pre dodavanja
+Bearer zaglavlja. Prijava, registracija i health ne šalju token. Nema
+automatskog ponavljanja zahteva. Samo 401 za nevažeći, istekao ili opozvan
+trenutni token čisti sesiju. Greške imaju status (null bez odgovora), code,
+message i opciono fields i retryAfter u sekundama. Kod različitih origin-a
+postojeći Flask CORS ne izlaže Retry-After klijentu. Za prikaz odbrojavanja
+potrebno je izložiti to zaglavlje na serveru ili koristiti isti origin.
+
+- `/` i `/health` prikazuju javni panel i postojeći Socket.IO health ping.
+- `/login`, `/register` i `/forbidden` su javne. Nepoznata ruta prikazuje 404 stranicu.
+- Ugnjezdite prijavljene rute pod `<ProtectedRoute />` kao `/protected`.
+- Za izbor uloga koristite `<RoleRoute allowed={['ADMIN']} />` kao za `/admin`.
+  Ne postoji automatsko nasleđivanje drugih uloga.
+- Pri preusmeravanju na prijavu čuva se `location.state.from`. Posle prijave
+  ponovo pozovite `returnPath(location.state?.from)` pre navigacije. Proširite
+  listu u `src/utils/returnPath.ts` samo poznatim internim putanjama.
+  Nepoznate vrednosti vode na `/`. Query i fragment se ne prenose.
+
+Frontend kontroliše prikaz. Backend mora proveriti token, trenutnu ulogu
+i dozvole za svaki zaštićeni zahtev.
