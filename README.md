@@ -891,9 +891,9 @@ razvojnom okruženju, a ne produkcijskom okruženju.
 
 Distribuirani računarski sistemi | Tim 16 | 2026/2027
 
-## Frontend autentifikacija (Faza 8)
+## Frontend autentifikacija (Faze 8 i 9)
 
-U direktorijumu `client` koristite Node 24 kao u Dockerfile-u. Pokrenite
+U direktorijumu `client` koristite Node 24.15.0 ili noviji iz serije 24. Na Windows-u ažurirajte 24.14.1 zbog zahteva jsdom i w3c-xmlserializer. Pokrenite
 `npm ci`, zatim `npm test`, `npm run build`, `npm run lint` i `npm audit`.
 Vitest izvršava TypeScript i React testove u jsdom okruženju uz React
 Testing Library. Testovi simuliraju API i Socket.IO. Za lokalni rad koristite
@@ -907,9 +907,32 @@ Testing Library. Testovi simuliraju API i Socket.IO. Za lokalni rad koristite
 Bez tokena stanje je `unauthenticated`. Provera počinje u stanju
 `initializing`. Samo potvrđeni serverski odgovor daje `authenticated`.
 Stanje `unavailable` blokira prikaz sadržaja i čuva token.
-U Fazi 9 prosledite stabilnu funkciju `verify` koja vraća
-`Promise<CurrentUserResponse>` sa /auth/me. Dok nije povezana,
-sačuvan token ostaje nepotvrđen. Login i registracija imaju privremene stranice.
+U `main.tsx` AuthProvider koristi `getCurrentUser` iz `src/api/auth.ts`.
+Login i registracija imaju privremene stranice do Faze 10. Za integraciju
+koristite sledeće operacije iz `useAuth()` unutar komponente.
+
+- `await auth.register(input)` šalje devet polja RegisterRequest na
+  POST /auth/register. Ne šalje ulogu i ne prijavljuje korisnika.
+  Posle uspeha pozovite `navigate('/login', { replace: true })`.
+  Prikažite `fields` za VALIDATION_ERROR i obradite EMAIL_ALREADY_EXISTS.
+- `const path = await auth.login(input, location.state?.from)` poziva
+  POST /auth/login. Po uspehu pozovite `navigate(path, { replace: true })`.
+  Prihvataju se samo očekivana struktura korisnika i Bearer token.
+  INVALID_CREDENTIALS ne briše sesiju. Posle tri greške server vraća
+  429 LOGIN_TEMPORARILY_BLOCKED. Prikažite odbrojavanje samo ako postoji retryAfter.
+- GET /auth/me obnavlja sesiju posle osvežavanja. Za 503 ili prekid mreže
+  token ostaje sačuvan. Pozovite `auth.retry?.()` za novu proveru, uključujući
+  osvežavanje uloge. Prikaz odražava poslednju potvrđenu ulogu. Backend
+  proverava aktuelnu ulogu u bazi pri svakom zaštićenom zahtevu.
+- `await auth.logout()` poziva POST /auth/logout sa trenutnim tokenom.
+  Posle uspeha lokalna sesija je obrisana. TOKEN_EXPIRED i TOKEN_REVOKED
+  označavaju već nevažeći token. Kod 503 ili mrežne greške prikažite poruku
+  da opoziv nije potvrđen. Ponudite ponavljanje ili izričito lokalno brisanje
+  preko `auth.clearSession()`. Ne prikazujte potvrdu serverskog opoziva.
+- Zakašnjela prijava sa zastarelim rednim brojem daje SUPERSEDED.
+  Promena verzije tokena sprečava da stari rezultat provere ili uspešne
+  odjave zameni novu sesiju. INVALID_RESPONSE označava neispravan odgovor.
+  API funkcije same ne upravljaju navigacijom.
 
 `src/services/token.ts` drži token u memoriji i koristi sessionStorage za
 obnovu nakon osvežavanja kartice. Ako je pristup skladištu blokiran, radi
@@ -926,9 +949,9 @@ npr. `/auth/me`. Klijent proverava poreklo i prefiks API putanje pre dodavanja
 Bearer zaglavlja. Prijava, registracija i health ne šalju token. Nema
 automatskog ponavljanja zahteva. Samo 401 za nevažeći, istekao ili opozvan
 trenutni token čisti sesiju. Greške imaju status (null bez odgovora), code,
-message i opciono fields i retryAfter u sekundama. Kod različitih origin-a
-postojeći Flask CORS ne izlaže Retry-After klijentu. Za prikaz odbrojavanja
-potrebno je izložiti to zaglavlje na serveru ili koristiti isti origin.
+message i opciono fields i retryAfter u sekundama. Flask izlaže Retry-After
+preko Access-Control-Expose-Headers samo za dozvoljeni CLIENT_URL.
+Za lokalni rad koristite isti protokol, host i port kao u toj postavci.
 
 - `/` i `/health` prikazuju javni panel i postojeći Socket.IO health ping.
 - `/login`, `/register` i `/forbidden` su javne. Nepoznata ruta prikazuje 404 stranicu.

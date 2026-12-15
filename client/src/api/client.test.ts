@@ -97,3 +97,12 @@ it('preserves health responses on 503', async () => {
     api.defaults.adapter = original
   }
 })
+
+it('checks normalized paths, absolute URLs and other ports before attaching credentials', async () => {
+  setToken(crypto.randomUUID())
+  for (const url of ['/x/../../outside', '/%2e%2e/outside', 'https://example.org/api/me',
+    '//example.org/api/me', 'http://localhost:5001/api/me', '/x/../auth/login']) {
+    const response = await api.get(url, { adapter: async config => reply(config, 200) })
+    expect(response.config.headers.has('Authorization')).toBe(false)
+  }
+})

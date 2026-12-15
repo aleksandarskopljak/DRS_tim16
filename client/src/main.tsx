@@ -1,3 +1,4 @@
+import { getCurrentUser } from './api/auth'
 import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider } from './context/AuthProvider'
 import { StrictMode } from 'react'
@@ -7,6 +8,6 @@ import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter><AuthProvider><App /></AuthProvider></BrowserRouter>
+    <BrowserRouter><AuthProvider verify={getCurrentUser}><App /></AuthProvider></BrowserRouter>
   </StrictMode>,
 )

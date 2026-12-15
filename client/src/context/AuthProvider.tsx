@@ -1,6 +1,8 @@
-import { useEffect, useState, useSyncExternalStore, type PropsWithChildren } from 'react'
-import { clearToken, getToken, subscribe, tokenRevision } from '../services/token'
-import type { AuthState, CurrentUserResponse } from '../types/auth'
+import * as authApi from '../api/auth'
+import { returnPath } from '../utils/returnPath'
+import { useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react'
+import { clearToken, setToken, getToken, subscribe, tokenRevision } from '../services/token'
+import type { AuthState, LoginRequest, CurrentUserResponse } from '../types/auth'
 import { AuthContext } from './AuthContext'
 
 type Props = PropsWithChildren<{ verify?: () => Promise<CurrentUserResponse> }>
@@ -13,8 +15,41 @@ export function AuthProvider({ verify, children }: Props) {
     revision: number; attempt: number; state: AuthState
   } | null>(null)
 
+  const operation = useRef(0)
+  const verified = checked?.revision === revision && checked.attempt === attempt
+
+  useEffect(() => () => { operation.current++ }, [])
+
+  function clearSession() {
+    operation.current++
+    clearToken()
+  }
+
+  async function login(input: LoginRequest, from?: unknown) {
+    const id = ++operation.current
+    const start = tokenRevision()
+    const result = await authApi.login(input)
+    if (id !== operation.current || start !== tokenRevision()) {
+      throw { status: null, code: 'SUPERSEDED', message: 'Sesija je promijenjena.' }
+    }
+    setToken(result.access_token)
+    setChecked({ revision: tokenRevision(), attempt, state: { status: 'authenticated', user: result.user } })
+    return returnPath(from)
+  }
+
+  async function logout() {
+    ++operation.current
+    const start = tokenRevision()
+    const result = await authApi.logout().catch((error: unknown) => {
+      if (error && typeof error === 'object' && 'status' in error && error.status === 401) throw error
+      throw { ...(typeof error === 'object' ? error : {}), message: 'Serverski opoziv nije potvrđen. Ponovite odjavu ili očistite samo lokalnu sesiju.' }
+    })
+    if (start === tokenRevision()) clearToken()
+    return result
+  }
+
   useEffect(() => {
-    if (!token || !verify) return
+    if (!token || !verify || verified) return
     let active = true
     async function check(current: string, request: NonNullable<Props['verify']>) {
       let state: AuthState
@@ -32,15 +67,16 @@ export function AuthProvider({ verify, children }: Props) {
     }
     void check(token, verify)
     return () => { active = false }
-  }, [token, verify, attempt, revision])
+  }, [token, verify, attempt, revision, verified])
 
   let state: AuthState = { status: 'unauthenticated', user: null }
   if (token) {
-    state = verify && checked?.revision === revision && checked.attempt === attempt
+    state = verified
       ? checked.state
       : { status: verify ? 'initializing' : 'unavailable', user: null }
   }
   return <AuthContext.Provider value={{
-    ...state, retry: verify ? () => retry(n => n + 1) : undefined, clearSession: clearToken,
+    ...state, retry: verify ? () => retry(n => n + 1) : undefined, clearSession,
+    login, logout, register: authApi.register,
   }}>{children}</AuthContext.Provider>
 }

@@ -21,7 +21,7 @@ api.interceptors.request.use(config => {
     config.headers.set('Authorization', 'Bearer ' + token)
   }
   return config
-})
+}, (error: unknown) => { throw error }, { synchronous: true })
 
 api.interceptors.response.use(response => response, (reason: unknown) => {
   const error = apiError(reason)
