@@ -891,7 +891,7 @@ razvojnom okruženju, a ne produkcijskom okruženju.
 
 Distribuirani računarski sistemi | Tim 16 | 2026/2027
 
-## Frontend autentifikacija (Faze 8 i 9)
+## Frontend autentifikacija (Faze 8–10)
 
 U direktorijumu `client` koristite Node 24.15.0 ili noviji iz serije 24. Na Windows-u ažurirajte 24.14.1 zbog zahteva jsdom i w3c-xmlserializer. Pokrenite
 `npm ci`, zatim `npm test`, `npm run build`, `npm run lint` i `npm audit`.
@@ -908,7 +908,7 @@ Bez tokena stanje je `unauthenticated`. Provera počinje u stanju
 `initializing`. Samo potvrđeni serverski odgovor daje `authenticated`.
 Stanje `unavailable` blokira prikaz sadržaja i čuva token.
 U `main.tsx` AuthProvider koristi `getCurrentUser` iz `src/api/auth.ts`.
-Login i registracija imaju privremene stranice do Faze 10. Za integraciju
+Za integraciju
 koristite sledeće operacije iz `useAuth()` unutar komponente.
 
 - `await auth.register(input)` šalje devet polja RegisterRequest na
@@ -953,7 +953,8 @@ message i opciono fields i retryAfter u sekundama. Flask izlaže Retry-After
 preko Access-Control-Expose-Headers samo za dozvoljeni CLIENT_URL.
 Za lokalni rad koristite isti protokol, host i port kao u toj postavci.
 
-- `/` i `/health` prikazuju javni panel i postojeći Socket.IO health ping.
+- `/health` prikazuje javni panel i postojeći Socket.IO health ping.
+- `/` prikazuje ime, ulogu i odjavu. Bez potvrđene sesije vodi na prijavu.
 - `/login`, `/register` i `/forbidden` su javne. Nepoznata ruta prikazuje 404 stranicu.
 - Ugnjezdite prijavljene rute pod `<ProtectedRoute />` kao `/protected`.
 - Za izbor uloga koristite `<RoleRoute allowed={['ADMIN']} />` kao za `/admin`.
@@ -965,3 +966,22 @@ Za lokalni rad koristite isti protokol, host i port kao u toj postavci.
 
 Frontend kontroliše prikaz. Backend mora proveriti token, trenutnu ulogu
 i dozvole za svaki zaštićeni zahtev.
+
+
+### Prijava, registracija i odjava (Faza 10)
+
+Pokrenite `docker compose up -d --build`, proverite migracije i otvorite
+`http://localhost:5173/register`. Unesite sva polja, datum u prošlosti i
+lozinku od 12 do 128 znakova. Potvrda se proverava samo u browseru.
+Server određuje ulogu. Posle registracije prijavite se na `/login`.
+Dugme sa okom menja vidljivost lozinke. Slanje je zaključano dok zahtev traje.
+
+Kod blokade odbrojavanje koristi Retry-After za unetu adresu. Bez zaglavlja
+prikazuje se poruka servera. Odbrojavanje važi dok je forma otvorena,
+a Redis kontroliše blokadu i posle osvežavanja. Za proveru obnove sesije
+osvežite početnu stranicu. Na `/admin` proverava se dozvola bez administratorskog
+panela. Ako odjava nije potvrđena, ponovite je ili izaberite lokalno brisanje.
+Lokalno brisanje ne opoziva token na serveru.
+
+Za proveru formi u direktorijumu `client` pokrenite
+`npm test -- src/pages/AuthPage.test.tsx`. Testovi koriste simulirani kontekst.
