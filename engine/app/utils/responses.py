@@ -17,6 +17,11 @@ _ERRORS = {
     "PROFILE_IMAGE_TOO_LARGE": (413,"Profilna slika je prevelika."),
     "ROLE_REQUEST_ALREADY_PENDING": (409,"Već imate zahtjev koji čeka odluku administratora."),
     "REQUEST_TOO_LARGE": (413,"Zahtjev je prevelik."),
+    "ADMIN_DELETION_NOT_ALLOWED": (403,"Administratorski nalog nije moguće obrisati."),
+    "USER_DELETE_CONFLICT": (409,"Korisnik ima povezane podatke koji sprečavaju brisanje."),
+    "ROLE_REQUEST_NOT_FOUND": (404,"Zahtjev za ulogu autora nije pronađen."),
+    "ROLE_REQUEST_ALREADY_REVIEWED": (409,"Zahtjev je već obrađen."),
+    "ROLE_REQUEST_APPLICANT_NOT_HIKER": (409,"Podnosilac zahtjeva više nema ulogu planinara."),
 }
 
 
