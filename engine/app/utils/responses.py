@@ -15,6 +15,8 @@ _ERRORS = {
     "INTERNAL_ERROR": (500, "Došlo je do interne greške."),
     "PROFILE_IMAGE_NOT_FOUND": (404,"Profilna slika nije pronađena."),
     "PROFILE_IMAGE_TOO_LARGE": (413,"Profilna slika je prevelika."),
+    "ROLE_REQUEST_ALREADY_PENDING": (409,"Već imate zahtjev koji čeka odluku administratora."),
+    "REQUEST_TOO_LARGE": (413,"Zahtjev je prevelik."),
 }
 
 
