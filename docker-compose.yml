@@ -29,7 +29,7 @@ services:
     container_name: drs_engine
     restart: unless-stopped
 
-    environment:
+    environment: &engine_environment
       HOST: 0.0.0.0
       PORT: 5000
 
@@ -105,6 +105,52 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+    networks:
+      - backend_network
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    container_name: drs_mailpit
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8025:8025"
+
+    networks:
+      - backend_network
+      
+  email-worker:
+    build:
+      context: ./engine
+      dockerfile: Dockerfile
+
+    container_name: drs_email_worker
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+    command: ["python", "-m", "app.workers.email_worker"]
+
+    environment:
+      <<: *engine_environment
+
+      SMTP_HOST: "${SMTP_HOST:-mailpit}"
+      SMTP_PORT: "${SMTP_PORT:-1025}"
+      SMTP_SECURITY: "${SMTP_SECURITY:-none}"
+      SMTP_USERNAME: "${SMTP_USERNAME-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD-}"
+      SMTP_FROM: "${SMTP_FROM:-no-reply@drs.local}"
+      SMTP_TIMEOUT_SECONDS: "${SMTP_TIMEOUT_SECONDS:-10}"
+
+      EMAIL_WORKER_POLL_SECONDS: "${EMAIL_WORKER_POLL_SECONDS:-2}"
+      EMAIL_MAX_ATTEMPTS: "${EMAIL_MAX_ATTEMPTS:-5}"
+      EMAIL_RETRY_SECONDS: "${EMAIL_RETRY_SECONDS:-30}"
+
+    depends_on:
+      engine:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
 
     networks:
       - backend_network

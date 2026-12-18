@@ -5,6 +5,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 
+from app.services.email_service import queue_role_request_email
+
 from app.models import (
     User,
     UserRole,
@@ -172,6 +174,8 @@ def _review_role_request(
 
         else:
             role_request.rejection_reason = reason
+
+        queue_role_request_email(user, role_request)
 
         db.session.flush()
 

@@ -1,3 +1,9 @@
+from sqlalchemy import select
+
+from app.models import EmailOutbox, RoleRequest, RoleRequestStatus
+
+from app.services import admin_service
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
@@ -546,3 +552,179 @@ def test_parallel_decisions(
     )
 
     assert me.json["user"]["role"] == expected_role
+
+@pytest.mark.parametrize(
+    "decision",
+    ["approve", "reject"]
+)
+def test_review_queues_email(
+    app,
+    client,
+    account,
+    admin_session,
+    pending_request,
+    decision,
+):
+    credentials, _ = account
+    headers, _ = admin_session
+
+    response = client.post(
+        f"/api/admin/role-requests/{pending_request}/{decision}",
+        headers=headers,
+        json=(
+            {"rejection_reason": "Nedovoljno iskustva."}
+            if decision == "reject"
+            else {}
+        ),
+    )
+
+    assert response.status_code == 200
+
+    with app.app_context():
+
+        email = db.session.scalar(
+            select(EmailOutbox).where(
+                EmailOutbox.role_request_id == pending_request
+            )
+        )
+
+        assert email is not None
+        assert email.recipient_email == credentials["email"]
+        assert email.attempts == 0
+        assert email.sent_at is None
+        assert email.failed_at is None
+        assert email.next_attempt_at is not None
+        assert email.last_error is None
+
+        if decision == "approve":
+
+            assert "odobren" in email.subject
+            assert "odobren" in email.body
+
+        else:
+
+            assert "odbijen" in email.subject
+            assert "Nedovoljno iskustva." in email.body
+
+
+def test_invalid_rejection_does_not_queue_email(
+    app,
+    client,
+    admin_session,
+    pending_request,
+):
+    headers, _ = admin_session
+
+    response = client.post(
+        f"/api/admin/role-requests/{pending_request}/reject",
+        headers=headers,
+        json={"rejection_reason": "   "},
+    )
+
+    assert response.status_code == 400
+
+    with app.app_context():
+
+        email = db.session.scalar(
+            select(EmailOutbox).where(
+                EmailOutbox.role_request_id == pending_request
+            )
+        )
+
+        assert email is None
+
+
+def test_duplicate_decision_does_not_queue_second_email(
+    app,
+    client,
+    admin_session,
+    pending_request,
+):
+    headers, _ = admin_session
+
+    path = (
+        f"/api/admin/role-requests/"
+        f"{pending_request}/approve"
+    )
+
+    first = client.post(
+        path,
+        headers=headers,
+    )
+
+    second = client.post(
+        path,
+        headers=headers,
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+
+    with app.app_context():
+
+        emails = db.session.scalars(
+            select(EmailOutbox).where(
+                EmailOutbox.role_request_id == pending_request
+            )
+        ).all()
+
+        assert len(emails) == 1
+
+
+def test_email_queue_failure_rolls_back_decision(
+    app,
+    client,
+    account,
+    admin_session,
+    pending_request,
+    monkeypatch,
+):
+    _, user = account
+    headers, _ = admin_session
+
+    original_queue = admin_service.queue_role_request_email
+
+    def failing_queue(user, role_request):
+
+        original_queue(user, role_request)
+
+        db.session.flush()
+
+        raise RuntimeError("Simulated email queue failure")
+
+    monkeypatch.setattr(
+        admin_service,
+        "queue_role_request_email",
+        failing_queue,
+    )
+
+    response = client.post(
+        f"/api/admin/role-requests/{pending_request}/approve",
+        headers=headers,
+    )
+
+    assert response.status_code == 500
+
+    with app.app_context():
+
+        current_user = db.session.get(
+            User,
+            user["id"],
+        )
+
+        role_request = db.session.get(
+            RoleRequest,
+            pending_request,
+        )
+
+        email = db.session.scalar(
+            select(EmailOutbox).where(
+                EmailOutbox.role_request_id == pending_request
+            )
+        )
+
+        assert current_user.role == UserRole.HIKER
+        assert role_request.status == RoleRequestStatus.PENDING
+        assert role_request.reviewed_by_id is None
+        assert role_request.reviewed_at is None
+        assert email is None
