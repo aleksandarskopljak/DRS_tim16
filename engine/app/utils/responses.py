@@ -13,6 +13,8 @@ _ERRORS = {
     "TOKEN_EXPIRED": (401, "Token je istekao."),
     "SERVICE_UNAVAILABLE": (503, "Servis je privremeno nedostupan."),
     "INTERNAL_ERROR": (500, "Došlo je do interne greške."),
+    "PROFILE_IMAGE_NOT_FOUND": (404,"Profilna slika nije pronađena."),
+    "PROFILE_IMAGE_TOO_LARGE": (413,"Profilna slika je prevelika."),
 }
 
 

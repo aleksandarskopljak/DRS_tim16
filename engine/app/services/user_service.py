@@ -66,3 +66,53 @@ def update_user_profile(user: User, data: dict) -> dict:
     except Exception:
         db.session.rollback()
         raise
+
+def save_profile_image(
+    user: User,
+    image_data: bytes,
+    content_type: str
+) -> dict:
+
+    try:
+        user.profile_image = image_data
+        user.profile_image_content_type = content_type
+
+        db.session.flush()
+
+        db.session.refresh(
+            user,
+            attribute_names=["updated_at"]
+        )
+
+        result = serialize_user_profile(user)
+
+        db.session.commit()
+
+        return result
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def get_profile_image(user_id: int) -> tuple[bytes, str] | None:
+    repository = UserRepository()
+
+    user = repository.get_by_id(user_id)
+
+    if user is None:
+        return None
+
+    if not user.profile_image:
+        return None
+
+    if user.profile_image_content_type not in (
+        "image/jpeg",
+        "image/png"
+    ):
+        return None
+
+    return (
+        bytes(user.profile_image),
+        user.profile_image_content_type
+    )
