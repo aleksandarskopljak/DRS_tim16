@@ -11,6 +11,7 @@ from app.cli import create_admin_command
 from app.extensions import db, migrate, jwt, socketio
 from app.middleware.auth import register_jwt_callbacks
 from app.routes.auth_routes import auth_bp
+from app.routes.user_routes import user_bp
 from app.routes.health import health_bp
 from app.routes.socket_events import register_socket_events
 
@@ -60,6 +61,7 @@ def create_app(test_config=None):
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(user_bp)
     app.cli.add_command(create_admin_command)
 
     return app

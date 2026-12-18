@@ -80,3 +80,44 @@ def serialize_auth_user(user: User) -> dict:
         "profile_image": f"/api/users/{user.id}/profile-image" if user.profile_image is not None else None,
         "created_at": user.created_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
     }
+
+def validate_profile_update(data):
+    if not isinstance(data, dict):
+        raise ValidationError({
+            "body": "Očekuje se JSON objekat."
+        })
+
+    if not data:
+        raise ValidationError({
+            "body": "Potrebno je navesti najmanje jedno polje."
+        })
+
+    allowed_fields = {
+        field: limit
+        for field, limit in _REGISTER.items()
+        if field != "password"
+    }
+
+    selected_fields = {
+        field: limit
+        for field, limit in allowed_fields.items()
+        if field in data
+    }
+
+    return _validate(data, selected_fields)
+
+
+def serialize_user_profile(user: User) -> dict:
+    return {
+        **serialize_auth_user(user),
+
+        "date_of_birth": user.date_of_birth.isoformat(),
+        "gender": user.gender,
+        "country": user.country,
+        "street": user.street,
+        "street_number": user.street_number,
+
+        "updated_at": user.updated_at.astimezone(
+            UTC
+        ).isoformat().replace("+00:00", "Z"),
+    }
