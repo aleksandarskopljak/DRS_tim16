@@ -2,6 +2,8 @@ from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy.exc import OperationalError, TimeoutError
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from app.routes.socket_events import (notify_role_request_created,)
+
 from app.middleware.auth import roles_required, get_current_user
 from app.models import UserRole
 
@@ -63,6 +65,17 @@ def create_role_request():
 
         return error_response("INTERNAL_ERROR")
 
+    try:
+
+        notify_role_request_created()
+
+    except Exception as exc:
+
+        current_app.logger.warning(
+            "Role request notification failed (%s)",
+            type(exc).__name__
+        )
+        
     response = jsonify(
         message="Zahtjev za ulogu autora je uspješno podnesen.",
         role_request=result

@@ -59,7 +59,7 @@ def create_app(test_config=None):
         async_mode="threading"
     )
 
-    register_socket_events()
+    register_socket_events(app)
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
