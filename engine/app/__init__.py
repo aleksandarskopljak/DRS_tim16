@@ -11,8 +11,11 @@ from app.cli import create_admin_command
 from app.extensions import db, migrate, jwt, socketio
 from app.middleware.auth import register_jwt_callbacks
 from app.routes.auth_routes import auth_bp
+from app.routes.user_routes import user_bp
 from app.routes.health import health_bp
 from app.routes.socket_events import register_socket_events
+from app.routes.role_request_routes import role_request_bp
+from app.routes.admin_routes import admin_bp
 
 
 def create_app(test_config=None):
@@ -56,10 +59,13 @@ def create_app(test_config=None):
         async_mode="threading"
     )
 
-    register_socket_events()
+    register_socket_events(app)
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(user_bp)
+    app.register_blueprint(role_request_bp)
+    app.register_blueprint(admin_bp)
     app.cli.add_command(create_admin_command)
 
     return app
