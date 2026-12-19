@@ -46,20 +46,21 @@ i [React rute i API klijent](#api-i-rute-za-tim).
 
 ## Arhitektura sistema
 
-Sistem se sastoji od četiri osnovne komponente:
+Lokalno okruženje koristi šest servisa.
 
 1. Client – korisnički interfejs.
 2. Engine – obrada zahteva i poslovna logika.
 3. Database – PostgreSQL baza za trajno čuvanje podataka.
 4. Redis – keš baza i pomoćni bezbednosni podaci.
+5. Email worker – obrada poruka iz baze i slanje preko SMTP-a.
+6. Mailpit – lokalni SMTP server sa veb prikazom poruka.
 
 Client komunicira sa Engine servisom putem REST API-ja
 i WebSocket komunikacije.
 
 Engine pristupa PostgreSQL i Redis bazama.
 
-Sve četiri komponente pokreću se u zasebnim Docker
-kontejnerima.
+Svaki servis se pokreće u zasebnom Docker kontejneru.
 
 ```mermaid
 flowchart LR
@@ -71,6 +72,8 @@ flowchart LR
     Client <-->|REST API / WebSocket| Engine
     Engine <-->|SQLAlchemy / CRUD| Database
     Engine <-->|Cache| Redis
+    Worker["Email worker"] <-->|Red poruka| Database
+    Worker -->|SMTP| Mailpit
 ```
 
 ## Struktura projekta
@@ -190,12 +193,14 @@ docker compose up --build -d --wait
 docker compose ps
 ```
 
-Potrebno je da budu pokrenuta četiri kontejnera:
+Proverite svih šest kontejnera.
 
 - drs_client
 - drs_engine
 - drs_database
 - drs_redis
+- drs_mailpit
+- drs_email_worker
 
 ### 6. Migracije i prvi nalog
 
@@ -220,6 +225,10 @@ Na `/register` kreirajte HIKER nalog. Za ADMIN koristite zasebnu adresu i
 | Prijava | http://localhost:5173/login |
 | Registracija | http://localhost:5173/register |
 | Status sistema | http://localhost:5173/health |
+| Moj profil | http://localhost:5173/profile |
+| Zahtevi za ulogu autora | http://localhost:5173/role-requests |
+| Administratorski panel | http://localhost:5173/admin |
+| Lokalno sanduče Mailpit | http://127.0.0.1:8025 |
 | Health API | http://localhost:5000/api/health |
 | Dependencies API | http://localhost:5000/api/health/dependencies |
 
@@ -250,7 +259,7 @@ pri upisu je `HIKER` i u ORM-u i u bazi.
   u UTC, a prikaz zavisi od vremenske zone sesije. Okidač pri izmeni
   automatski osvežava `updated_at`.
 - Opciona slika je u `profile_image` (BYTEA), a njen MIME tip u
-  `profile_image_content_type`. Model još nema API za slike.
+  `profile_image_content_type`. Slika se preuzima zasebnim autentifikovanim zahtevom.
 
 ### Primena migracija
 
@@ -895,12 +904,13 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] Forme za prijavu i registraciju, obnova sesije i zaštita ruta
 - [x] Provera statusa komponenti na `/health`
 - [x] Projektna dokumentacija
+- [x] Korisnički profil i profilna slika
+- [x] Zahtevi za ulogu autora i istorija odluka
+- [x] Administratorski panel i Socket.IO obaveštenja
+- [x] Email worker i lokalni Mailpit
 
 ### Planirane funkcionalnosti
 
-- [ ] Upravljanje korisničkim profilima
-- [ ] Upravljanje korisničkim ulogama
-- [ ] Administratorski panel
 - [ ] Upravljanje planinarskim stazama
 - [ ] Dnevnik prelazaka
 - [ ] Omiljene staze
@@ -932,7 +942,7 @@ razvojnom okruženju, a ne produkcijskom okruženju.
 
 Distribuirani računarski sistemi | Tim 16 | 2026/2027
 
-## Frontend autentifikacija (Faze 8–10)
+## Frontend autentifikacija
 
 U direktorijumu `client` koristite Node 24.15.0 ili noviji iz serije 24. Na Windows-u ažurirajte 24.14.1 zbog zahteva jsdom i w3c-xmlserializer. Pokrenite
 `npm ci`, zatim `npm test`, `npm run build`, `npm run lint` i `npm audit`.
@@ -1009,7 +1019,7 @@ Frontend kontroliše prikaz. Backend mora proveriti token, trenutnu ulogu
 i dozvole za svaki zaštićeni zahtev.
 
 
-### Prijava, registracija i odjava (Faza 10)
+### Prijava, registracija i odjava
 
 Pokrenite `docker compose up -d --build`, proverite migracije i otvorite
 `http://localhost:5173/register`. Unesite sva polja, datum u prošlosti i
@@ -1020,9 +1030,128 @@ Dugme sa okom menja vidljivost lozinke. Slanje je zaključano dok zahtev traje.
 Kod blokade odbrojavanje koristi Retry-After za unetu adresu. Bez zaglavlja
 prikazuje se poruka servera. Odbrojavanje važi dok je forma otvorena,
 a Redis kontroliše blokadu i posle osvežavanja. Za proveru obnove sesije
-osvežite početnu stranicu. Na `/admin` proverava se dozvola bez administratorskog
-panela. Ako odjava nije potvrđena, ponovite je ili izaberite lokalno brisanje.
+osvežite početnu stranicu. Na `/admin` samo ADMIN ima pristup panelu.
+Ako odjava nije potvrđena, ponovite je ili izaberite lokalno brisanje.
 Lokalno brisanje ne opoziva token na serveru.
 
 Za proveru formi u direktorijumu `client` pokrenite
 `npm test -- src/pages/AuthPage.test.tsx`. Testovi koriste simulirani kontekst.
+
+## Upravljanje korisnicima
+
+Za lokalni rad pratite [pokretanje projekta](#pokretanje-projekta). Iz korena
+projekta pokrenite `docker compose up --build -d --wait`, primenite migracije
+komandom `docker compose exec engine flask --app run db upgrade` i proverite
+`docker compose ps`. Za prvi administratorski nalog pokrenite
+`docker compose exec engine flask --app run create-admin`. Za planinara
+koristite registraciju na http://localhost:5173/register. Prijavite se na
+`/login` i sa početne stranice izaberite funkciju dostupnu svojoj ulozi.
+
+| Ruta | Pristup | Funkcije |
+|---|---|---|
+| `/profile` | HIKER, AUTHOR | Pregled i izmena podataka, dodavanje i zamena slike |
+| `/role-requests` | HIKER, AUTHOR | Istorija, datumi, status i razlog odbijanja. Samo HIKER može podneti zahtev. |
+| `/admin` | ADMIN | Pregled korisnika, brisanje uz potvrdu, filtriranje i obrada zahteva |
+
+### REST ugovor
+
+Putanje u tabeli imaju prefiks `/api`. Zaštićeni pozivi koriste zajednički
+Axios klijent sa zaglavljem `Authorization: Bearer <access_token>`.
+
+| Metod i putanja | Podaci i uspešan odgovor |
+|---|---|
+| `POST /auth/register`, `POST /auth/login` | Javna registracija (201) i prijava (200) |
+| `GET /auth/me`, `POST /auth/logout` | Potvrda identiteta i uloge, odnosno opoziv tokena (200) |
+| `GET /users/me`, `PATCH /users/me` | Sopstveni profil u polju `user` (200) |
+| `POST /users/me/profile-image` | Multipart polje `image`, ažurirani profil (200) |
+| `GET /users/{id}/profile-image` | Autentifikovano preuzimanje JPEG ili PNG slike (200) |
+| `POST /role-requests` | HIKER šalje `{}`, odgovor sadrži `role_request` (201) |
+| `GET /role-requests/me` | Sopstveni `role_requests` (200) |
+| `GET /admin/users` | Lista `users` (200) |
+| `DELETE /admin/users/{id}` | Brisanje naloga koji nema ulogu ADMIN (204) |
+| `GET /admin/role-requests` | Svi zahtevi ili filter `?status=PENDING`, `APPROVED` ili `REJECTED` (200) |
+| `POST /admin/role-requests/{id}/approve` | Telo `{}`, obrađeni zahtev (200) |
+| `POST /admin/role-requests/{id}/reject` | JSON `{"rejection_reason":"Dopunite podatke."}`, obavezno 1–1000 znakova posle trimovanja (200) |
+
+Profil obuhvata `first_name`, `last_name`, `email`, `date_of_birth`, `gender`,
+`country`, `street` i `street_number`. Zauzet email vraća 409. Klijent proverava
+MIME tip i veličinu slike (više od 0 do 5 MiB). Server proverava sadržaj,
+dimenzije do 4096 × 4096 i odbija animacije. Pregledač postavlja multipart
+boundary. Klijent preuzima Blob, obrađuje i JSON greške i oslobađa privremeni
+URL pri zameni slike, ponovnom pokušaju ili napuštanju stranice.
+
+Dok postoji PENDING zahtev, novo slanje je blokirano. Posle REJECTED moguće je
+ponovno slanje. Na konflikt 409 stranica ponovo učitava istoriju. Pri otvaranju
+stranice ili izboru **Osvježi status** za APPROVED, klijent potvrđuje ulogu
+preko `GET /api/auth/me` pre promene HIKER u AUTHOR u postojećoj sesiji.
+
+### Socket.IO
+
+Javni `/health` koristi događaje `health_ping` i `health_pong`. Panel otvara
+zasebnu vezu na namespace `/admin` preko `VITE_SOCKET_URL` (lokalno
+`http://localhost:5000`). JWT se prosleđuje kroz `auth: { token: accessToken }`
+isključivo pri povezivanju, bez URL ili query parametara.
+
+Događaj `role_request_created` nosi `{}` i pokreće REST osvežavanje zahteva
+uz trenutni filter. Svako povezivanje osvežava obe liste. Ako veza pukne,
+koristite **Poveži ponovo** ili **Osvježi podatke**. REST radi nezavisno od
+Socket.IO veze. Promena sesije, odjava i izlazak iz panela uklanjaju listenere
+i prekidaju vezu. Zakasneli odgovori prethodne sesije se ignorišu.
+
+### Email worker i Mailpit
+
+Odluka i poruka za podnosioca upisuju se u istoj transakciji. Compose servis
+`email-worker` pokreće `python -m app.workers.email_worker` i obrađuje poruke
+iz baze. HTTP 200 potvrđuje odluku. Prihvatanje poruke od SMTP servera samo
+po sebi ne potvrđuje da je stigla u prijemno sanduče.
+
+Lokalno koristite vrednosti iz `.env.example` za `SMTP_HOST=mailpit`,
+`SMTP_PORT=1025`, `SMTP_SECURITY=none` i prazne `SMTP_USERNAME` i
+`SMTP_PASSWORD`. Pregledajte poruke na http://127.0.0.1:8025 i proverite
+`docker compose logs --tail=100 email-worker`. Lokalna dostava u Mailpit je
+ručno proverena. Dostava preko spoljnog provajdera nije proverena.
+
+| Promenljiva | Podrazumevano | Značenje |
+|---|---|---|
+| `SMTP_TIMEOUT_SECONDS` | 10 | Vremensko ograničenje SMTP veze |
+| `EMAIL_WORKER_POLL_SECONDS` | 2 | Pauza kad nema poruke za obradu |
+| `EMAIL_MAX_ATTEMPTS` | 5 | Broj pokušaja pre evidentiranja trajnog neuspeha |
+| `EMAIL_RETRY_SECONDS` | 30 | Odlaganje sledećeg pokušaja |
+
+Za stvarnog provajdera prvo proverite da red ne sadrži lokalne testne poruke.
+U lokalnom korenskom `.env` podesite `SMTP_HOST`, `SMTP_FROM` na odobrenu
+adresu pošiljaoca i par `SMTP_USERNAME` i `SMTP_PASSWORD` prema uputstvu
+provajdera. Izaberite `SMTP_SECURITY=starttls` (obično port 587) ili
+`SMTP_SECURITY=ssl` (obično 465) i odgovarajući `SMTP_PORT`. Autentifikacija
+zahteva TLS. Čuvajte tajne van Gita i svih `VITE_*` promenljivih.
+Primenite promene komandom `docker compose up -d --force-recreate email-worker`.
+Za proveru koristite sopstvenu kontrolisanu adresu i proverite i log i sanduče.
+
+### Završna provera modula
+
+U PowerShell-u iz direktorijuma `client` pokrenite sledeće komande.
+
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd run build
+npm.cmd audit
+```
+
+Za backend koristite isključivo [izolovano testno okruženje](#backend-testovi)
+sa zasebnom PostgreSQL bazom i Redis procesom. Iz `engine` u aktivnom virtuelnom
+okruženju pokrenite `python -m pytest -q` i `python -m pip check`. Nikada
+ne usmeravajte testove na razvojnu bazu ili razvojni Redis.
+
+Za integracionu proveru koristite dva odvojena prozora sa zasebnim sesijama
+i namenski nalog koji se sme obrisati.
+
+1. Kao HIKER izmenite profil, zamenite sliku i proverite podatke posle osvežavanja.
+2. Kao ADMIN otvorite panel sa filterom PENDING. Kao HIKER podnesite zahtev.
+   Proverite automatski prikaz i blokadu ponovnog slanja.
+3. Odbijte zahtev sa razlogom. Proverite istoriju i Mailpit, ponovite zahtev
+   i odobrite ga. Proverite novu poruku i ulogu AUTHOR posle osvežavanja statusa.
+4. Proverite da AUTHOR ne može poslati zahtev ili otvoriti panel. U panelu
+   proverite filtere i osvežavanje posle ponovnog povezivanja.
+5. Otkažite brisanje pa ga potvrdite samo za namenski nalog. Proverite da
+   brisanje ADMIN naloga nije ponuđeno i da odjava štiti povratak na panel.

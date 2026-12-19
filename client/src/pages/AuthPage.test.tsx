@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import App from '../App'
 import { validate } from '../utils/validate'
@@ -72,6 +72,18 @@ it('returns to a protected destination', async () => {
   submit()
   expect(await screen.findByText('Zaštićena ruta')).toBeTruthy()
   expect(auth.login).toHaveBeenCalledWith({ email: fields.email, password }, '/protected')
+})
+
+it('does not redirect a newer form after an earlier registration completes', async () => {
+  let finish!: () => void
+  auth.register.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
+  open('/register')
+  fill(fields)
+  submit()
+  fireEvent.click(screen.getByText('Prijavite se'))
+  fireEvent.click(screen.getByText('Registrujte se'))
+  await act(async () => finish())
+  screen.getByText('/register')
 })
 
 it.each([401, 503, null, 429])('reports login error %s without invented delay', async status => {

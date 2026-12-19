@@ -1,0 +1,23 @@
+﻿.admin { max-width: 1180px; margin: auto; padding: clamp(12px, 3vw, 36px); color: #183b34; overflow-wrap: anywhere }
+.admin header { background: #254d45 url('../assets/summit.svg') center 53%/cover; padding: 28px; color: #fff9e8; border-radius: 16px }
+.admin header a { color: inherit; font-weight: bold }
+.admin h1 { font: bold clamp(28px, 5vw, 46px)/1.1 Georgia, serif; letter-spacing: -.04em }
+.admin h2 { font: bold 26px Georgia, serif }
+.admin .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+.admin article { background: #faf9f5; border: 1px solid #d4dfd8; margin: 14px 0; padding: 20px; border-radius: 14px }
+.admin h3, .admin p { margin: 8px 0; line-height: 1.45 }
+.admin strong { color: #185445; font-size: 13px; letter-spacing: .06em }
+.admin .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+.admin header span { background: #183b34; border-radius: 8px; padding: 10px }
+.admin button, .admin select, .admin textarea { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #afc5b9; background: white; color: inherit }
+.admin button { cursor: pointer; font-weight: bold; color: #185445 }
+.admin button:hover { background: #e6efe7 }
+.admin button:disabled { opacity: .6; cursor: wait }
+.admin textarea { display: block; min-height: 96px; resize: vertical; width: 100%; margin: 8px 0 }
+.admin .danger, .admin [role=alert] { color: #a23120 }
+.admin .feedback { position: sticky; top: 0; background: #f3f6f3; display: flow-root; font-weight: bold; z-index: 1 }
+.admin :focus-visible { outline: 3px solid #b25b20; outline-offset: 2px }
+@media (max-width: 760px) {
+  .admin .columns { grid-template-columns: minmax(0, 1fr) }
+  .admin header { padding: 18px }
+}

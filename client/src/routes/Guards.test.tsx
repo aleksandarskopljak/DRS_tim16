@@ -46,7 +46,7 @@ it('hides content until verification completes', () => {
 })
 
 it.each([
-  ['/admin', 'ADMIN', 'Administratorska ruta'],
+  ['/admin', 'ADMIN', 'Administratorski panel'],
   ['/admin', 'AUTHOR', 'Pristup nije dozvoljen'],
   ['/protected', 'HIKER', 'Zaštićena ruta'],
 ] as const)('checks %s for %s', async (path, role, title) => {
@@ -61,7 +61,7 @@ it('allows retry without assuming logout', async () => {
   const verify = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(confirmed('ADMIN'))
   open('/admin', verify)
   fireEvent.click(await screen.findByRole('button'))
-  expect(await screen.findByText('Administratorska ruta')).toBeTruthy()
+  expect(await screen.findByText('Administratorski panel')).toBeTruthy()
 })
 
 it('does not trust storage without verification', () => {
@@ -97,3 +97,6 @@ it.each([['/login', 'Prijava'], ['/register', 'Registracija'], ['/missing', 'Str
     expect(screen.getByText(title)).toBeTruthy()
   },
 )
+
+vi.mock('../services/adminSocket', () => ({ connectAdmin: vi.fn() }))
+vi.mock('../api/admin', () => ({ listUsers: async () => [], listRequests: async () => [] }))

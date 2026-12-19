@@ -23,7 +23,14 @@ api.interceptors.request.use(config => {
   return config
 }, (error: unknown) => { throw error }, { synchronous: true })
 
-api.interceptors.response.use(response => response, (reason: unknown) => {
+api.interceptors.response.use(response => response, async (reason: unknown) => {
+  if (axios.isAxiosError(reason) && reason.response?.data instanceof Blob) {
+    try {
+      reason.response.data = JSON.parse(await reason.response.data.text())
+    } catch {
+      // Preserve the HTTP status for non-JSON responses.
+    }
+  }
   const error = apiError(reason)
   const token = getToken()
   if (token && error.status === 401 &&

@@ -14,7 +14,7 @@ function emailValid(email: string) {
     parts.every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))
 }
 
-export function validate(data: FormData, register: boolean) {
+function reader(data: FormData) {
   const errors: Errors = {}
   function read(name: keyof Fields) {
     const raw = String(data.get(name) ?? '')
@@ -24,24 +24,41 @@ export function validate(data: FormData, register: boolean) {
     return value
   }
   const email = read('email').toLowerCase()
-  const password = read('password')
+
   if (!errors.email && !emailValid(email)) errors.email = 'Unesite ispravnu email adresu.'
+  return { read, errors, email }
+}
+
+export function validate(data: FormData, register: boolean) {
+  const input = reader(data)
+  const { read, errors, email } = input
+  const password = read('password')
   const credentials = { email, password }
   if (!register) return { credentials, errors }
+  if ([...password].length < 12) errors.password = 'Najmanje 12 znakova.'
+  if (read('confirm') !== password) errors.confirm = 'Lozinke se ne podudaraju.'
+  const { profile } = profileFields(input)
+  const registration = profile && { ...profile, password }
+  return { credentials, registration, errors }
+}
+
+export function validateProfile(data: FormData) {
+  return profileFields(reader(data))
+}
+
+function profileFields({ read, errors, email }: ReturnType<typeof reader>) {
   const gender = read('gender')
   const date = read('date_of_birth')
   const birth = new Date(date + 'T00:00:00Z')
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !birth.getUTCFullYear() ||
       birth.toISOString().slice(0, 10) !== date || date >= new Date().toISOString().slice(0, 10))
     errors.date_of_birth = 'Unesite datum u prošlosti.'
-  if ([...password].length < 12) errors.password = 'Najmanje 12 znakova.'
-  if (read('confirm') !== password) errors.confirm = 'Lozinke se ne podudaraju.'
-  const fields = { ...credentials, date_of_birth: date, first_name: read('first_name'),
+  const fields = { email, date_of_birth: date, first_name: read('first_name'),
     last_name: read('last_name'), country: read('country'), street: read('street'), street_number: read('street_number') }
   if (gender !== 'MALE' && gender !== 'FEMALE' && gender !== 'OTHER') {
     errors.gender = 'Odaberite pol.'
-    return { credentials, errors }
+    return { errors }
   }
-  const registration: RegisterRequest = { ...fields, gender }
-  return { credentials, registration, errors }
+  const profile: Omit<RegisterRequest, 'password'> = { ...fields, gender }
+  return { profile, errors }
 }
