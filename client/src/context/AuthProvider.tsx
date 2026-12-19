@@ -78,5 +78,13 @@ export function AuthProvider({ verify, children }: Props) {
   return <AuthContext.Provider value={{
     ...state, retry: verify ? () => retry(n => n + 1) : undefined, clearSession,
     login, logout, register: authApi.register,
+    refreshUser: ({ id, first_name, last_name, email, profile_image }) => {
+      if (revision !== tokenRevision()) return
+      setChecked(current => {
+        if (current?.revision !== revision || current.state.user?.id !== id) return current
+        const user = { ...current.state.user, first_name, last_name, email, profile_image }
+        return { ...current, state: { status: 'authenticated', user } }
+      })
+    },
   }}>{children}</AuthContext.Provider>
 }
