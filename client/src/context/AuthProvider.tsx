@@ -1,6 +1,6 @@
 import * as authApi from '../api/auth'
 import { returnPath } from '../utils/returnPath'
-import { useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react'
 import { clearToken, setToken, getToken, subscribe, tokenRevision } from '../services/token'
 import type { AuthState, LoginRequest, CurrentUserResponse } from '../types/auth'
 import { AuthContext } from './AuthContext'
@@ -75,7 +75,22 @@ export function AuthProvider({ verify, children }: Props) {
       ? checked.state
       : { status: verify ? 'initializing' : 'unavailable', user: null }
   }
+  const userId = state.user?.id
+  const verifyAuthor = useCallback(async () => {
+    if (!userId || revision !== tokenRevision()) return
+    const { user } = await authApi.getCurrentUser()
+    if (revision !== tokenRevision()) return
+    if (user.id !== userId || user.role !== 'AUTHOR') {
+      throw new Error('Uloga autora još nije potvrđena. Osvježite status.')
+    }
+    setChecked(current => {
+      if (current?.revision !== revision || current.state.user?.id !== userId) return current
+      return { ...current, state: { status: 'authenticated', user: { ...current.state.user, role: user.role } } }
+    })
+  }, [revision, userId])
+
   return <AuthContext.Provider value={{
+    verifyAuthor,
     ...state, retry: verify ? () => retry(n => n + 1) : undefined, clearSession,
     login, logout, register: authApi.register,
     refreshUser: ({ id, first_name, last_name, email, profile_image }) => {

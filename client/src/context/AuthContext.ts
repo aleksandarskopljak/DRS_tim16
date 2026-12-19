@@ -10,4 +10,5 @@ export const AuthContext = createContext<(AuthState & {
   retry?: () => void
   clearSession: () => void
   refreshUser: (user: AuthUser) => void
+  verifyAuthor: () => Promise<void>
 }) | null>(null)

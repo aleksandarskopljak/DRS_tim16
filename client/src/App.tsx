@@ -1,6 +1,7 @@
 import AuthPage from "./pages/AuthPage"
 import SessionPage from "./pages/SessionPage"
 import ProfilePage from './pages/ProfilePage'
+import RoleRequestsPage from './pages/RoleRequestsPage'
 import { Route, Routes } from 'react-router-dom'
 import HealthPage from './pages/HealthPage'
 import { ProtectedRoute, RoleRoute } from './routes/Guards'
@@ -18,6 +19,7 @@ export default function App() {
     </Route>
     <Route element={<RoleRoute allowed={['HIKER', 'AUTHOR']} />}>
       <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/role-requests" element={<RoleRequestsPage />} />
     </Route>
     <Route element={<RoleRoute allowed={['ADMIN']} />}>
       <Route path="/admin" element={<SessionPage title="Administratorska ruta" />} />
