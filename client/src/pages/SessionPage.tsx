@@ -25,6 +25,7 @@ export default function SessionPage({ title }: { title?: string }) {
       <h1>{title ?? 'Dobro došli'}</h1>
       {auth.user ? <>
         <p>{auth.user.first_name} {auth.user.last_name} · {auth.user.role}</p>
+        {auth.user.role === 'ADMIN' && <Link to="/admin">Administratorski panel</Link>}
         {['HIKER', 'AUTHOR'].includes(auth.user.role) && <nav>
           <Link to="/profile">Moj profil</Link>
           <p><Link to="/role-requests">Zahtjevi za ulogu autora</Link></p>

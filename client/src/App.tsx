@@ -1,4 +1,5 @@
 import AuthPage from "./pages/AuthPage"
+import AdminPage from './pages/AdminPage'
 import SessionPage from "./pages/SessionPage"
 import ProfilePage from './pages/ProfilePage'
 import RoleRequestsPage from './pages/RoleRequestsPage'
@@ -22,7 +23,7 @@ export default function App() {
       <Route path="/role-requests" element={<RoleRequestsPage />} />
     </Route>
     <Route element={<RoleRoute allowed={['ADMIN']} />}>
-      <Route path="/admin" element={<SessionPage title="Administratorska ruta" />} />
+      <Route path="/admin" element={<AdminPage />} />
     </Route>
     <Route path="*" element={<SessionPage title="Stranica nije pronađena" />} />
   </Routes>
