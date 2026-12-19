@@ -131,3 +131,20 @@ it('keeps the replacement session on late blob rejection', async () => {
   await expect(downloadImage(1)).rejects.toMatchObject({ code: 'TOKEN_REVOKED' })
   expect(getToken()).toBe('new')
 })
+
+it('recovers from a browser image decoding error and releases the failed URL', async () => {
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn().mockReturnValueOnce('blob:bad').mockReturnValue('blob:good')
+    static revokeObjectURL = revoke
+  })
+  api.defaults.adapter = async config => reply(config, config.responseType === 'blob'
+    ? new Blob(['image'], { type: 'image/png' })
+    : { user: { ...user, profile_image: '/api/users/1/profile-image' } })
+  mount()
+  fireEvent.error(await screen.findByRole('img'))
+  screen.getByText('Slika se ne može prikazati.')
+  fireEvent.click(screen.getByText('Ponovo učitaj sliku'))
+  expect((await screen.findByRole('img')).getAttribute('src')).toBe('blob:good')
+  expect(revoke).toHaveBeenCalledWith('blob:bad')
+})

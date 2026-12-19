@@ -34,9 +34,10 @@ function Portrait({ id, revision }: { id: number; revision: number }) {
     }
   }, [id, revision, retry])
   if (error) return <p role="alert">{error}
-    <button onClick={() => { setError(''); setRetry(n => n + 1) }}>Ponovo učitaj sliku</button>
+    <button onClick={() => { setUrl(''); setError(''); setRetry(n => n + 1) }}>Ponovo učitaj sliku</button>
   </p>
   return url ? <img src={url} alt="Profilna slika" width="96" height="96"
+    onError={() => setError('Slika se ne može prikazati.')}
     style={{ borderRadius: '50%', objectFit: 'cover' }} /> : <p role="status">Učitavanje slike…</p>
 }
 

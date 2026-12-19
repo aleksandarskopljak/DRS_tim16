@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { validate, type Errors, type Fields } from '../utils/validate'
 import { returnPath } from '../utils/returnPath'
+import { tokenRevision } from '../services/token'
 import type { ApiError } from '../types/auth'
 import './auth.css'
 
@@ -47,7 +48,9 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending.current || counting) return
-    const { credentials, registration, errors } = validate(new FormData(event.currentTarget), register)
+    const form = event.currentTarget
+    const revision = tokenRevision()
+    const { credentials, registration, errors } = validate(new FormData(form), register)
     setErrors(errors)
     notify('')
     if (Object.keys(errors).length) {
@@ -59,12 +62,14 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
     try {
       if (registration) {
         await auth.register(registration)
+        if (!form.isConnected || revision !== tokenRevision()) return
         navigate('/login', { replace: true, state: { registered: true, from } })
       } else {
         const path = await auth.login(credentials, from)
-        navigate(path, { replace: true })
+        if (form.isConnected) navigate(path, { replace: true })
       }
     } catch (reason) {
+      if (!form.isConnected || revision !== tokenRevision()) return
       const error = reason as ApiError
       if (error.code === 'SUPERSEDED') return
       if (error.status === 429 && error.retryAfter && Number.isSafeInteger(error.retryAfter)) {
