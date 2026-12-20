@@ -1,4 +1,7 @@
 import type { RegisterRequest } from '../types/auth'
+import {
+  difficultyLabels, seasonLabels, timeOfDayLabels, trailFlags, trailTypeLabels, type TrailInput,
+} from '../types/trail'
 
 export type Fields = RegisterRequest & { confirm: string }
 export type Errors = Record<string, string>
@@ -61,4 +64,54 @@ function profileFields({ read, errors, email }: ReturnType<typeof reader>) {
   }
   const profile: Omit<RegisterRequest, 'password'> = { ...fields, gender }
   return { profile, errors }
+}
+
+const trailTexts = { name: 150, mountain_range: 150, equipment: 2000, route_description: 10000 }
+const trailChoices = {
+  trail_type: trailTypeLabels, difficulty: difficultyLabels,
+  recommended_season: seasonLabels, recommended_time_of_day: timeOfDayLabels,
+}
+// field: [minimum, maximum]
+const trailIntegers = { elevation_gain_m: [0, 9000], highest_point_m: [-500, 9000],
+  estimated_duration_minutes: [1, 10080], max_group_size: [1, 1000] }
+// field: [minimum, maximum, decimal places, minimum is exclusive]
+const trailDecimals = { length_km: [0, 9999.99, 2, true], highest_point_lat: [-90, 90, 6, false],
+  highest_point_lng: [-180, 180, 6, false] } as const
+
+export function validateTrail(data: FormData) {
+  const errors: Errors = {}
+  const values: Record<string, unknown> = {}
+  const raw = (name: string) => String(data.get(name) ?? '').trim()
+
+  for (const [name, limit] of Object.entries(trailTexts)) {
+    const value = raw(name)
+    if (!value || value.includes('\0')) errors[name] = 'Obavezno polje.'
+    else if ([...value].length > limit) errors[name] = 'Najviše ' + limit + ' znakova.'
+    values[name] = value
+  }
+  for (const [name, labels] of Object.entries(trailChoices)) {
+    const value = raw(name)
+    if (!Object.hasOwn(labels, value)) errors[name] = 'Odaberite vrijednost.'
+    values[name] = value
+  }
+  for (const [name, [min, max]] of Object.entries(trailIntegers)) {
+    const value = raw(name)
+    if (!value) errors[name] = 'Obavezno polje.'
+    else if (!/^-?\d+$/.test(value)) errors[name] = 'Unesite cijeli broj.'
+    else if (Number(value) < min || Number(value) > max) errors[name] = `Dozvoljeno od ${min} do ${max}.`
+    values[name] = Number(value)
+  }
+  for (const [name, [min, max, places, exclusive]] of Object.entries(trailDecimals)) {
+    const value = raw(name).replace(',', '.')
+    const number = Number(value)
+    if (!value) errors[name] = 'Obavezno polje.'
+    else if (!/^-?\d+(\.\d+)?$/.test(value)) errors[name] = 'Unesite broj.'
+    else if ((value.split('.')[1] ?? '').length > places) errors[name] = 'Najviše ' + places + ' decimala.'
+    else if ((exclusive ? number <= min : number < min) || number > max)
+      errors[name] = `Dozvoljeno ${exclusive ? 'veće od' : 'od'} ${min} do ${max}.`
+    values[name] = number
+  }
+  for (const flag of trailFlags) values[flag] = data.get(flag) === 'on'
+
+  return Object.keys(errors).length ? { errors } : { trail: values as unknown as TrailInput, errors }
 }

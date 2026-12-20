@@ -75,6 +75,12 @@ it('allows only known internal destinations', () => {
     expect(returnPath(path)).toBe('/')
   }
   expect(returnPath('/admin')).toBe('/admin')
+  for (const path of ['/trails', '/trails/new', '/trails/7', '/trails/2147483647/edit']) {
+    expect(returnPath(path)).toBe(path)
+  }
+  for (const path of ['/trails/0', '/trails/07', '/trails/1/delete', '/trails/12345678901', '/trails/new/edit']) {
+    expect(returnPath(path)).toBe('/')
+  }
 })
 
 vi.mock('../services/socket', () => ({
