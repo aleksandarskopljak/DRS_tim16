@@ -26,6 +26,8 @@ export default function SessionPage({ title }: { title?: string }) {
       {auth.user ? <>
         <p>{auth.user.first_name} {auth.user.last_name} · {auth.user.role}</p>
         {auth.user.role === 'ADMIN' && <Link to="/admin">Administratorski panel</Link>}
+        <p><Link to="/trails">Planinarske staze</Link></p>
+        {auth.user.role === 'AUTHOR' && <p><Link to="/trails/new">Nova staza</Link></p>}
         {['HIKER', 'AUTHOR'].includes(auth.user.role) && <nav>
           <Link to="/profile">Moj profil</Link>
           <p><Link to="/role-requests">Zahtjevi za ulogu autora</Link></p>
