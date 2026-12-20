@@ -15,9 +15,17 @@ ALLOWED_FORMATS = {
 
 
 def validate_profile_image(file) -> tuple[bytes, str]:
+    return validate_image(file, "Profilna slika je obavezna.")
+
+
+def validate_trail_image(file) -> tuple[bytes, str]:
+    return validate_image(file, "Slika staze je obavezna.")
+
+
+def validate_image(file, required_message: str) -> tuple[bytes, str]:
     if file is None:
         raise ValidationError({
-            "image": "Profilna slika je obavezna."
+            "image": required_message
         })
 
     raw = file.stream.read(MAX_IMAGE_SIZE + 1)
