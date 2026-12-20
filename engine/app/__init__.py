@@ -16,6 +16,7 @@ from app.routes.health import health_bp
 from app.routes.socket_events import register_socket_events
 from app.routes.role_request_routes import role_request_bp
 from app.routes.admin_routes import admin_bp
+from app.routes.trail_routes import trail_bp
 
 
 def create_app(test_config=None):
@@ -66,6 +67,7 @@ def create_app(test_config=None):
     app.register_blueprint(user_bp)
     app.register_blueprint(role_request_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(trail_bp)
     app.cli.add_command(create_admin_command)
 
     return app

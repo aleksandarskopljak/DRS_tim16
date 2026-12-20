@@ -22,6 +22,9 @@ _ERRORS = {
     "ROLE_REQUEST_NOT_FOUND": (404,"Zahtjev za ulogu autora nije pronađen."),
     "ROLE_REQUEST_ALREADY_REVIEWED": (409,"Zahtjev je već obrađen."),
     "ROLE_REQUEST_APPLICANT_NOT_HIKER": (409,"Podnosilac zahtjeva više nema ulogu planinara."),
+    "TRAIL_NOT_FOUND": (404,"Staza nije pronađena."),
+    "TRAIL_IMAGE_NOT_FOUND": (404,"Slika staze nije pronađena."),
+    "TRAIL_IMAGE_TOO_LARGE": (413,"Slika staze je prevelika."),
 }
 
 
