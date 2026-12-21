@@ -25,6 +25,9 @@ _ERRORS = {
     "TRAIL_NOT_FOUND": (404,"Staza nije pronađena."),
     "TRAIL_IMAGE_NOT_FOUND": (404,"Slika staze nije pronađena."),
     "TRAIL_IMAGE_TOO_LARGE": (413,"Slika staze je prevelika."),
+    "RATING_ALREADY_EXISTS": (409, "Već ste ocenili ovu stazu."),
+    "RATING_NOT_FOUND": (404, "Ocena nije pronađena."),
+    "COMMENT_NOT_FOUND": (404, "Komentar nije pronađen."),
 }
 
 
