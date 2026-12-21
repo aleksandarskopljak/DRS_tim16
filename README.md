@@ -227,6 +227,7 @@ Na `/register` kreirajte HIKER nalog. Za ADMIN koristite zasebnu adresu i
 | Status sistema | http://localhost:5173/health |
 | Moj profil | http://localhost:5173/profile |
 | Zahtevi za ulogu autora | http://localhost:5173/role-requests |
+| Planinarske staze | http://localhost:5173/trails |
 | Administratorski panel | http://localhost:5173/admin |
 | Lokalno sanduče Mailpit | http://127.0.0.1:8025 |
 | Health API | http://localhost:5000/api/health |
@@ -908,10 +909,10 @@ putem Pull Request-a nakon pregleda koda i testiranja.
 - [x] Zahtevi za ulogu autora i istorija odluka
 - [x] Administratorski panel i Socket.IO obaveštenja
 - [x] Email worker i lokalni Mailpit
+- [x] Upravljanje planinarskim stazama
 
 ### Planirane funkcionalnosti
 
-- [ ] Upravljanje planinarskim stazama
 - [ ] Dnevnik prelazaka
 - [ ] Omiljene staze
 - [ ] Praćenje staza
@@ -1052,6 +1053,10 @@ koristite registraciju na http://localhost:5173/register. Prijavite se na
 | `/profile` | HIKER, AUTHOR | Pregled i izmena podataka, dodavanje i zamena slike |
 | `/role-requests` | HIKER, AUTHOR | Istorija, datumi, status i razlog odbijanja. Samo HIKER može podneti zahtev. |
 | `/admin` | ADMIN | Pregled korisnika, brisanje uz potvrdu, filtriranje i obrada zahteva |
+| `/trails` | Svi prijavljeni | Lista staza. AUTHOR može prikazati samo svoje. |
+| `/trails/:id` | Svi prijavljeni | Detalji staze. Izmenu i brisanje vidi samo autor te staze. |
+| `/trails/new` | AUTHOR | Kreiranje staze uz opcionu sliku |
+| `/trails/:id/edit` | AUTHOR | Izmena sopstvene staze i zamena slike |
 
 ### REST ugovor
 
@@ -1068,10 +1073,21 @@ Axios klijent sa zaglavljem `Authorization: Bearer <access_token>`.
 | `POST /role-requests` | HIKER šalje `{}`, odgovor sadrži `role_request` (201) |
 | `GET /role-requests/me` | Sopstveni `role_requests` (200) |
 | `GET /admin/users` | Lista `users` (200) |
-| `DELETE /admin/users/{id}` | Brisanje naloga koji nema ulogu ADMIN (204) |
+| `DELETE /admin/users/{id}` | Brisanje naloga koji nema ulogu ADMIN, zajedno sa njegovim stazama (204) |
 | `GET /admin/role-requests` | Svi zahtevi ili filter `?status=PENDING`, `APPROVED` ili `REJECTED` (200) |
 | `POST /admin/role-requests/{id}/approve` | Telo `{}`, obrađeni zahtev (200) |
 | `POST /admin/role-requests/{id}/reject` | JSON `{"rejection_reason":"Dopunite podatke."}`, obavezno 1–1000 znakova posle trimovanja (200) |
+| `GET /trails` | Svi prijavljeni, lista `trails` od najnovije (200) |
+| `GET /trails/me` | AUTHOR, sopstvena lista `trails` (200) |
+| `GET /trails/{id}` | Svi prijavljeni, svi podaci u polju `trail` (200) |
+| `POST /trails` | AUTHOR šalje JSON, odgovor sadrži `message` i `trail` (201) |
+| `PATCH /trails/{id}` | Autor staze šalje samo polja koja menja, odgovor sadrži `message` i `trail` (200) |
+| `DELETE /trails/{id}` | Autor staze trajno briše stazu (204) |
+| `POST /trails/{id}/image` | Autor staze šalje multipart polje `image`, odgovor sadrži `message` i `trail` (200) |
+| `GET /trails/{id}/image` | Svi prijavljeni, JPEG ili PNG slika staze (200) |
+
+Polja, pravila i greške za staze su u odeljku
+[Planinarske staze](#planinarske-staze).
 
 Profil obuhvata `first_name`, `last_name`, `email`, `date_of_birth`, `gender`,
 `country`, `street` i `street_number`. Zauzet email vraća 409. Klijent proverava
@@ -1155,3 +1171,94 @@ i namenski nalog koji se sme obrisati.
    proverite filtere i osvežavanje posle ponovnog povezivanja.
 5. Otkažite brisanje pa ga potvrdite samo za namenski nalog. Proverite da
    brisanje ADMIN naloga nije ponuđeno i da odjava štiti povratak na panel.
+
+## Planinarske staze
+
+Staze mogu da čitaju svi prijavljeni korisnici. Kreira ih samo AUTHOR, a menja
+i briše samo autor te staze. ADMIN nema pravo izmene ni brisanja tuđih staza.
+Putanje su u tabelama [ruta](#upravljanje-korisnicima) i
+[REST ugovora](#rest-ugovor).
+
+### Polja staze
+
+`GET /api/trails/{id}` vraća objekat `trail` sledećeg oblika.
+
+```json
+{
+  "trail": {
+    "id": 7,
+    "name": "Staza do Trema",
+    "mountain_range": "Suva planina",
+    "trail_type": "SUMMIT",
+    "difficulty": "HARD",
+    "length_km": 14.5,
+    "elevation_gain_m": 1100,
+    "estimated_duration_minutes": 420,
+    "image": "/api/trails/7/image",
+    "author": {"id": 4, "first_name": "Ana", "last_name": "Ivić"},
+    "created_at": "2026-12-21T12:00:00Z",
+    "highest_point_m": 1810,
+    "highest_point_lat": 43.18,
+    "highest_point_lng": 22.17,
+    "recommended_season": "SUMMER",
+    "recommended_time_of_day": "MORNING",
+    "max_group_size": 12,
+    "equipment": "Planinarske cipele i voda.",
+    "route_description": "Opis rute.",
+    "is_marked": true,
+    "has_water_source": false,
+    "has_mountain_hut": true,
+    "kid_friendly": false,
+    "pet_friendly": true,
+    "updated_at": "2026-12-21T12:00:00Z"
+  }
+}
+```
+
+Liste `trails` sadrže samo polja od `id` do `created_at`. Bez slike `image` je
+null. Vremena su ISO 8601 u UTC.
+
+| Polje | Pravilo pri upisu |
+|---|---|
+| name, mountain_range | Neprazan tekst do 150 znakova |
+| equipment | Neprazan tekst do 2000 znakova |
+| route_description | Neprazan tekst do 10000 znakova |
+| trail_type | CIRCULAR, ONE_WAY, SUMMIT, RIDGE ili RIVERSIDE |
+| difficulty | EASY, MEDIUM ili HARD |
+| recommended_season | SPRING, SUMMER, AUTUMN ili WINTER |
+| recommended_time_of_day | MORNING, AFTERNOON, EVENING ili NIGHT |
+| length_km | Broj veći od 0 do 9999.99, zaokružuje se na 2 decimale |
+| elevation_gain_m | Ceo broj od 0 do 9000 |
+| highest_point_m | Ceo broj od -500 do 9000 |
+| highest_point_lat, highest_point_lng | Od -90 do 90, odnosno od -180 do 180, zaokružuje se na 6 decimala |
+| estimated_duration_minutes | Ceo broj od 1 do 10080 |
+| max_group_size | Ceo broj od 1 do 1000 |
+| is_marked, has_water_source, has_mountain_hut, kid_friendly, pet_friendly | true ili false, podrazumevano false |
+
+Pri kreiranju su obavezna sva polja iz tabele osim poslednjih pet. `PATCH`
+zahteva najmanje jedno polje. Ostala polja, uključujući `id`, `author_id` i
+`image`, nisu dozvoljena u JSON telu. Autor se uzima iz tokena. Za sliku važe
+ista ograničenja kao za profilnu, a nova slika zamenjuje postojeću.
+
+### Greške
+
+| HTTP | Kod | Kada |
+|---|---|---|
+| 400 | VALIDATION_ERROR | Neispravni podaci ili slika, poruke su u `fields` |
+| 403 | FORBIDDEN | Korisnik nema ulogu AUTHOR ili nije autor staze |
+| 404 | TRAIL_NOT_FOUND | Staza ne postoji |
+| 404 | TRAIL_IMAGE_NOT_FOUND | Staza ne postoji ili nema sliku |
+| 413 | REQUEST_TOO_LARGE | JSON telo je veće od 64 KiB |
+| 413 | TRAIL_IMAGE_TOO_LARGE | Zahtev sa slikom je prevelik |
+
+Greške autentifikacije i dostupnosti servisa iste su kao za ostale rute.
+
+### Pravilo brisanja i migracija
+
+Strani ključ `trails.author_id` ima `ON DELETE CASCADE`. Kada administrator
+obriše nalog autora, baza trajno briše i sve njegove staze sa slikama.
+
+Tabelu `trails` kreira revizija `c7a1e5d93f42`, posle `b4e8d27f61a0`. Nove
+migracije nastavljaju se na nju. Tabele koje pripadaju stazi treba da koriste
+`db.ForeignKey("trails.id", ondelete="CASCADE")`. Bez toga postojeći zapisi
+sprečavaju brisanje staze i njenog autora.
