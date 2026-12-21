@@ -33,6 +33,34 @@ function reply(config: InternalAxiosRequestConfig, data: unknown, status = 200) 
   return { config, headers: {}, status, statusText: '', data }
 }
 
+function interactionReply(config: InternalAxiosRequestConfig) {
+  if (config.method !== 'get') return undefined
+
+  if (config.url === '/trails/7/ratings') {
+    return reply(config, {
+      trail_id: 7,
+      average_rating: null,
+      rating_count: 0,
+      my_rating: null,
+    })
+  }
+
+  if (config.url === '/trails/7/comments') {
+    return reply(config, {
+      comments: [],
+    })
+  }
+
+  if (config.url === '/trails/7/favorite') {
+    return reply(config, {
+      trail_id: 7,
+      is_favorite: false,
+    })
+  }
+
+  return undefined
+}
+
 function fill(values: Record<string, string>) {
   for (const [name, value] of Object.entries(values)) {
     fireEvent.change(document.getElementById(name)!, { target: { value } })
@@ -89,28 +117,105 @@ it('sends a hiker away from the trail form', async () => {
 })
 
 it('hides edit and delete on a trail of another author', async () => {
-  api.defaults.adapter = async config => reply(config, { trail })
+  api.defaults.adapter = async config => {
+    const interaction = interactionReply(config)
+    if (interaction) return interaction
+
+    return reply(config, { trail })
+  }
+
   mount('/trails/7', 'AUTHOR')
+
   await screen.findByText('Uspon preko Šiljka')
+  await screen.findByText('Staza još uvijek nema ocjena.')
+  await screen.findByText('Još uvijek nema komentara.')
+
+  await screen.findByRole(
+    'button',
+    { name: 'Dodaj u omiljene' }
+  )
+
   screen.getByText('Pogodna za djecu')
+
   expect(screen.queryByText('Izmijeni')).toBeNull()
   expect(screen.queryByText('Obriši')).toBeNull()
 })
 
 it('asks for confirmation before deleting an own trail', async () => {
-  const methods: string[] = []
+  const requests: { method: string; url: string }[] = []
+
   api.defaults.adapter = async config => {
-    methods.push(config.method!)
-    return config.method === 'delete' ? reply(config, '', 204) : reply(config, { trail: own })
+    requests.push({
+      method: config.method!,
+      url: config.url!,
+    })
+
+    const interaction = interactionReply(config)
+    if (interaction) return interaction
+
+    if (
+      config.method === 'delete' &&
+      config.url === '/trails/7'
+    ) {
+      return reply(config, '', 204)
+    }
+
+    if (
+      config.method === 'get' &&
+      config.url === '/trails'
+    ) {
+      return reply(config, { trails: [] })
+    }
+
+    expect(config.method).toBe('get')
+    expect(config.url).toBe('/trails/7')
+
+    return reply(config, { trail: own })
   }
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+
+  const confirm = vi.spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true)
+
   mount('/trails/7', 'AUTHOR')
+
+  await screen.findByText(
+    'Ne možete ocijeniti sopstvenu stazu.'
+  )
+
+  await screen.findByText(
+    'Ne možete komentarisati sopstvenu stazu.'
+  )
+
   fireEvent.click(await screen.findByText('Obriši'))
+
   expect(confirm).toHaveBeenCalledTimes(1)
-  expect(methods).toEqual(['get'])
+
+  expect(requests).toHaveLength(3)
+
+  expect(requests).toEqual(
+    expect.arrayContaining([
+      { method: 'get', url: '/trails/7' },
+      { method: 'get', url: '/trails/7/ratings' },
+      { method: 'get', url: '/trails/7/comments' },
+    ])
+  )
+
+  expect(
+    requests.filter(request => request.method === 'delete')
+  ).toHaveLength(0)
+
   fireEvent.click(screen.getByText('Obriši'))
+
   await screen.findByText('Staza je obrisana.')
-  expect(methods).toContain('delete')
+
+  expect(confirm).toHaveBeenCalledTimes(2)
+
+  expect(
+    requests.filter(request => request.method === 'delete')
+  ).toEqual([
+    { method: 'delete', url: '/trails/7' },
+  ])
 })
 
 it('shows server field errors and locks submission while pending', async () => {
@@ -153,6 +258,9 @@ it('validates the form on the client before sending', async () => {
 
 it('sends only changed fields when editing', async () => {
   api.defaults.adapter = async config => {
+    const interaction = interactionReply(config)
+    if (interaction) return interaction
+
     if (config.method === 'get') return reply(config, { trail: own })
     expect(config.method).toBe('patch')
     expect(JSON.parse(config.data)).toEqual({ name: 'Rtanj — Šiljak', kid_friendly: false })

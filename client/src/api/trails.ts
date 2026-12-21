@@ -103,6 +103,11 @@ export async function listMyTrails(authorId: number) {
   return trails
 }
 
+export async function listFavoriteTrails() {
+  const { data, status } = await api.get<unknown>('/users/me/favorites')
+  return list(data, status)
+}
+
 export async function getTrail(id: number) {
   if (!validTrailId(id)) invalid()
   const { data, status } = await api.get<unknown>(`/trails/${id}`)
