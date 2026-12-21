@@ -8,6 +8,9 @@ from app.models.trail_difficulty import TrailDifficulty
 from app.models.trail_season import TrailSeason
 from app.models.time_of_day import TimeOfDay
 from app.models.trail import Trail
+from app.models.rating import Rating
+from app.models.comment import Comment
+from app.models.favorite import Favorite
 
 
 __all__ = [
@@ -21,4 +24,7 @@ __all__ = [
     "TrailSeason",
     "TimeOfDay",
     "Trail",
+    "Rating",
+    "Comment",
+    "Favorite",
 ]
