@@ -1,0 +1,122 @@
+.trail-rating-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 20px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--trails-gray);
+}
+
+.trail-rating-average {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--trails-navy);
+}
+
+.trail-rating-average-star {
+  color: #a66f00;
+  font-size: 32px;
+  line-height: 1;
+}
+
+.trail-rating-average strong {
+  font-size: clamp(28px, 4vw, 36px);
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.trail-rating-average > span:last-child {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.trail-rating-summary > div:last-child strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--trails-navy);
+}
+
+.trail-rating-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.trail-rating-fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+.trail-rating-fieldset legend {
+  margin-bottom: 8px;
+  color: var(--trails-navy);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.trail-rating-stars {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.trail-rating-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #697684;
+  font-family: inherit;
+  font-size: 38px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color .15s, background .15s;
+}
+
+.trail-rating-star.selected {
+  color: #a66f00;
+}
+
+.trail-rating-star:hover:not(:disabled) {
+  color: #a66f00;
+  background: #fff7dd;
+}
+
+.trail-rating-star:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.trail-rating-actions {
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.trail-rating-owner {
+  margin-top: 20px;
+}
+
+@media (max-width: 600px) {
+  .trail-rating-summary {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .trail-rating-star {
+    width: 44px;
+    font-size: 34px;
+  }
+}

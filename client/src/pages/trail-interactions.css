@@ -1,0 +1,132 @@
+.trail-interaction-panel {
+  min-width: 0;
+  margin-top: 32px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #e3e8ef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(4, 56, 115, .06);
+}
+
+.trail-interaction-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.trails-content .trail-interaction-heading h2 {
+  color: var(--trails-navy);
+  margin: 0;
+}
+
+.trail-comment-form {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.trail-comment-form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.trail-comment-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.trail-comments-list {
+  display: grid;
+  gap: 16px;
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+}
+
+.trail-comment-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  background: var(--trails-gray);
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+}
+
+.trail-comment-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.trail-comment-author {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.trail-comment-author strong {
+  display: block;
+  color: var(--trails-navy);
+  margin-bottom: 4px;
+}
+
+.trail-comment-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--trails-navy);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.trail-comment-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trail-comment-actions .trails-btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.trail-comment-content {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.trail-comment-card .trail-comment-form {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .trail-comment-card {
+    padding: 14px;
+  }
+
+  .trail-comment-actions {
+    flex-wrap: wrap;
+  }
+
+  .trail-comment-form-footer {
+    align-items: flex-start;
+  }
+}
