@@ -1,0 +1,61 @@
+.trail-favorite {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.trail-favorite .trails-btn {
+  justify-self: start;
+}
+
+.trails-btn.trail-favorite-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border: 1px solid #b8cce1;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--trails-navy);
+}
+
+.trails-btn.trail-favorite-button:hover:not(:disabled) {
+  background: #eef5ff;
+  border-color: var(--trails-navy);
+}
+
+.trails-btn.trail-favorite-button.selected {
+  background: #fff5f4;
+  border-color: #efbcb6;
+  color: #a93226;
+}
+
+.trails-btn.trail-favorite-button.selected:hover:not(:disabled) {
+  background: #fde3df;
+  border-color: #c0392b;
+}
+
+.trail-favorite-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.trail-favorite-button.selected .trail-favorite-icon {
+  color: #c0392b;
+}
+
+.trail-favorite .trails-error,
+.trail-favorite .trails-notice {
+  margin: 0;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .trail-favorite .trail-favorite-button {
+    width: 100%;
+  }
+}
