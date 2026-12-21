@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -118,3 +118,45 @@ def account(app, client, login_email):
     finally:
         with app.app_context(), db.engine.begin() as connection:
             connection.execute(delete(User).where(User.email == credentials["email"]))
+
+
+@pytest.fixture
+def member(app, client, login_email):
+    """Create a logged-in user with the given role; returns (headers, user id)."""
+    ids = []
+
+    def create(role):
+        credentials = {"email": login_email(), "password": token_urlsafe(24)}
+        response = client.post("/api/auth/register", json={
+            **credentials, "first_name": "Marko", "last_name": "Marković", "date_of_birth": "2000-01-01",
+            "gender": "MALE", "country": "Srbija", "street": "Testna", "street_number": "1",
+        })
+        assert response.status_code == 201
+        user_id = response.json["user"]["id"]
+        ids.append(user_id)
+        with app.app_context(), db.engine.begin() as connection:
+            connection.execute(update(User).where(User.id == user_id).values(role=role))
+        login = client.post("/api/auth/login", json=credentials)
+        assert login.status_code == 200
+        return {"Authorization": f"Bearer {login.json['access_token']}"}, user_id
+
+    try:
+        yield create
+    finally:
+        # trails.author_id cascades, so the trails of these users go with them.
+        with app.app_context(), db.engine.begin() as connection:
+            connection.execute(delete(User).where(User.id.in_(ids)))
+
+
+@pytest.fixture
+def trail_data():
+    return {
+        "name": "Uspon na Midžor", "mountain_range": "Stara planina",
+        "trail_type": "SUMMIT", "difficulty": "MEDIUM",
+        "length_km": 12.35, "elevation_gain_m": 900, "estimated_duration_minutes": 240,
+        "highest_point_m": 2169, "highest_point_lat": 43.395, "highest_point_lng": 22.678611,
+        "recommended_season": "SUMMER", "recommended_time_of_day": "MORNING",
+        "max_group_size": 12, "equipment": "Cipele, štapovi", "route_description": "Babin zub, pa grebenom.",
+        "is_marked": True, "has_water_source": True, "has_mountain_hut": False,
+        "kid_friendly": False, "pet_friendly": True,
+    }
