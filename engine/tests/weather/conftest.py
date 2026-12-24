@@ -1,6 +1,11 @@
+import shutil
+import subprocess
+import time
 from unittest.mock import patch
 
 import pytest
+from redis import Redis
+from redis.exceptions import ConnectionError
 
 
 @pytest.fixture
@@ -21,3 +26,29 @@ def http():
             },
         }
         yield get
+
+
+@pytest.fixture
+def server(tmp_path):
+    binary = shutil.which("redis-server")
+    if not binary:
+        pytest.skip("redis-server required for integration tests")
+    socket = str(tmp_path / "r.sock")
+    process = subprocess.Popen([
+        binary, "--port", "0", "--unixsocket", socket, "--unixsocketperm", "700",
+        "--save", "", "--appendonly", "no", "--dir", str(tmp_path),
+    ])
+    try:
+        with Redis(unix_socket_path=socket, decode_responses=True) as client:
+            for _ in range(100):
+                try:
+                    if client.ping():
+                        break
+                except ConnectionError:
+                    time.sleep(0.02)
+            else:
+                pytest.fail("Isolated Redis failed to start")
+            yield client, socket
+    finally:
+        process.terminate()
+        process.wait(timeout=5)

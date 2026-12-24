@@ -769,6 +769,67 @@ Vrednost je pozitivan broj sekundi (podrazumevano 5) za povezivanje i
 čekanje između čitanja odgovora. Posle izmene ponovo pokrenite backend
 ili primenite konfiguraciju komandom `docker compose up -d`.
 
+### Weather Worker
+
+Servis `weather-worker` pokreće `python -m app.workers.weather_worker` odmah
+po startu i zatim svakih 1800 sekundi. SIGTERM i SIGINT zaustavljaju petlju
+po završetku tekuće staze. Pokretanje i pregled logova:
+
+```sh
+docker compose up -d --build weather-worker
+docker compose logs -f weather-worker
+```
+
+Dok modul praćenja nije povezan, produkcijski proces koristi prazan
+`PreviewTracking()`. Ne čita ID-jeve iz okruženja, omiljenih staza ili
+spiska svih staza. Nema upita za staze ni poziva Open-Meteo servisu.
+Testovi direktno prosleđuju ID-jeve konstruktoru. Probni adapter samo
+beleži simulaciju i vraća `PREVIEW`, bez oznaka isporuke.
+
+#### Ugovor za buduću integraciju
+
+1. Modul praćenja implementira `Tracking.followed_trail_ids()` i vraća
+   jedinstvene ID-jeve staza sa aktivnim pratiocima. Pre upisa ponovo
+   proverava da staza postoji i određuje trenutne pratioce na serveru.
+2. `notify_followers(WarningEvent)` prima `trail_id`, `hazard` (thunderstorm,
+   wind ili precipitation), `first_hour` i `last_hour` (uključive UTC granice
+   u Unix sekundama). U jednoj transakciji upisuje obaveštenja za primaoce
+   i trajni nalog za slanje (outbox). Za ponovljeni pokušaj ili produžetak
+   epizode baza mora sprečiti duplikate po primaocu, stazi, opasnosti i
+   preklapajućim satima, uz isti ID obaveštenja.
+3. Adapter vraća `NotificationResult.COMMITTED` tek kada je transakcija
+   potvrđena ili su odgovarajući zapisi već trajno sačuvani. Greška ili
+   nepotvrđen ishod dopuštaju ponovni pokušaj. Redis oznaka potvrđuje
+   obradu događaja, ne prijem poruke na uređaju.
+4. Posle potvrde transakcije servis obaveštenja emituje događaj
+   `weather_warning` sa ID-jem obaveštenja i poljima događaja samo u
+   privatnu WebSocket sobu primaoca određenu iz proverene JWT sesije.
+   Ponovni pokušaji koriste isti ID. Klijent po ponovnom povezivanju
+   preuzima nepročitana obaveštenja iz baze i uklanja duplikate po ID-ju.
+
+#### Prognoza i zaštita od duplikata
+
+Koordinate dolaze iz baze. Satna prognoza koristi isti Redis i Open-Meteo
+breaker kao REST ruta. Ključ lokacije ima dodatak `:hourly` i rok 1800 s.
+Worker traži 26 UTC tačaka kako bi i posle prelaska u sledeći sat mogao
+da proveri 24 predstojeća sata. Preskače nepotpun prozor i ne čita rezervu.
+Pri nedostupnosti Redisa ne šalje upozorenja. Greška jedne staze ne
+prekida proveru ostalih.
+
+| Opasnost | Uslov po satu |
+| --- | --- |
+| Grmljavina | WMO kod 95, 96 ili 99 |
+| Jak vetar na 10 m | Najmanje `WEATHER_WIND_KMH` (podrazumevano 60 km/h) |
+| Obilne padavine | Najmanje `WEATHER_RAIN_MM_H` (podrazumevano 10 mm za sat) |
+
+Pragovi su pozitivni brojevi. Uzastopni sati iste opasnosti čine jedan
+događaj. Redis zaključavanje po stazi i lokaciji ističe za 120 s. Oznake
+prijavljenih sati traju 25 sati i sprečavaju ponavljanje događaja koji se
+preklapaju između ciklusa. Odvojene epizode se prijavljuju zasebno.
+Ako adapter prijavi grešku, naredni ciklus može ponoviti pokušaj.
+Trajna zaštita u bazi pokriva slučaj pada procesa između potvrde
+transakcije i upisa oznaka u Redis, kao i istek zaključavanja tokom obrade.
+
 ## Docker komande
 
 Pokretanje sistema:

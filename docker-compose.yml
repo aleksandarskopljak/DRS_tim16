@@ -124,6 +124,24 @@ services:
     networks:
       - backend_network
       
+  weather-worker:
+    build:
+      context: ./engine
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: ["python", "-m", "app.workers.weather_worker"]
+    environment:
+      <<: *engine_environment
+      WEATHER_WIND_KMH: "${WEATHER_WIND_KMH:-60}"
+      WEATHER_RAIN_MM_H: "${WEATHER_RAIN_MM_H:-10}"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend_network
+
   email-worker:
     build:
       context: ./engine

@@ -61,7 +61,7 @@ def _setting(name, default):
     return value
 
 
-def guarded_forecast(redis, trail):
+def guarded_forecast(redis, trail, fetch=get_forecast):
     threshold = _setting("WEATHER_BREAKER_THRESHOLD", 5)
     cooldown = _setting("WEATHER_BREAKER_OPEN_SECONDS", 60)
     lease = _setting("WEATHER_BREAKER_PROBE_SECONDS", 30)
@@ -80,7 +80,7 @@ def guarded_forecast(redis, trail):
             current_app.logger.warning("Weather breaker update failed")
 
     try:
-        forecast = get_forecast(trail)
+        forecast = fetch(trail)
     except WeatherError:
         finish("failure")
         raise

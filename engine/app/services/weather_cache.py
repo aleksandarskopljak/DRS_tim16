@@ -9,7 +9,9 @@ from flask import current_app
 from redis.exceptions import RedisError
 
 from app.services.weather_breaker import guarded_forecast
-from app.services.weather_service import Conditions, DailyForecast, WeatherError
+from app.services.weather_service import (
+    Conditions, DailyForecast, WeatherError, get_hourly, validate_hours,
+)
 
 PRIMARY_TTL = 1800
 BACKUP_TTL = 21600
@@ -20,12 +22,14 @@ def _coordinate(value):
     return str(rounded) if rounded else "0.00"
 
 
-def _read(redis, key):
+def _read(redis, key, hourly=False):
     try:
         raw = redis.get(key)
         if raw is None:
             return None
         data = json.loads(raw)
+        if hourly:
+            return validate_hours(data)
         if not data["timezone"] or len(data["days"]) != 3:
             return None
         current = Conditions(**data["current"])
@@ -33,16 +37,32 @@ def _read(redis, key):
         for item in data["days"]:
             date.fromisoformat(DailyForecast(**item).day)
         return data
-    except (RedisError, ValueError, KeyError, TypeError):
+    except (RedisError, ValueError, KeyError, TypeError, OverflowError):
         current_app.logger.warning("Weather cache read failed")
         return None
 
 
-def get_cached_weather(trail):
-    redis = current_app.extensions["redis"]
+def location_key(trail):
     lat = _coordinate(trail.highest_point_lat)
     lng = _coordinate(trail.highest_point_lng)
-    key = f"weather:v1:{lat}:{lng}"
+    return f"weather:v1:{lat}:{lng}"
+
+
+def get_cached_hours(trail):
+    """Only read the primary entry. A backup is never safe for warnings."""
+    redis = current_app.extensions["redis"]
+    key = location_key(trail) + ":hourly"
+    hours = _read(redis, key, hourly=True)
+    if hours is None:
+        hours = guarded_forecast(redis, trail, get_hourly)
+        data = [(h.timestamp, h.code, h.wind_kmh, h.precipitation_mm) for h in hours]
+        redis.set(key, json.dumps(data), ex=PRIMARY_TTL)
+    return hours
+
+
+def get_cached_weather(trail):
+    redis = current_app.extensions["redis"]
+    key = location_key(trail)
     backup = f"{key}:backup"
 
     cached = _read(redis, key)
