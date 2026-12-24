@@ -97,3 +97,18 @@
   .trails-detail, .trails-fields { grid-template-columns: minmax(0, 1fr) }
   .trails-form-actions > * { flex: 1 }
 }
+
+.trails-weather-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 16px;
+}
+.trails-weather-days article {
+  display: grid;
+  gap: 8px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: var(--trails-gray);
+  color: var(--trails-navy);
+}
+.trails-weather-days strong { font-size: 20px }

@@ -153,3 +153,35 @@ export async function getTrailImage(id: number) {
   if (status !== 200 || !(data instanceof Blob) || !validImage(data)) invalid()
   return data
 }
+export async function getTrailWeather(id: number, signal: AbortSignal) {
+  if (!validTrailId(id)) invalid()
+  const { data, status } = await api.get<unknown>(`/trails/${id}/weather`, { signal })
+  if (status !== 200 || !record(data) || !record(data.weather)) invalid()
+  const { timezone, stale, current, days } = data.weather
+  if (typeof timezone !== 'string' || !timezone || typeof stale !== 'boolean'
+      || !record(current) || typeof current.time !== 'string'
+      || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(current.time)
+      || !Array.isArray(days) || days.length !== 3) invalid()
+
+  function metric(value: unknown, min = -Infinity) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min) invalid()
+    return value
+  }
+
+  return {
+    timezone, stale, time: current.time,
+    temperature: metric(current.temperature_c),
+    wind: metric(current.wind_kmh, 0),
+    precipitation: metric(current.precipitation_mm, 0),
+    visibility: metric(current.visibility_m, 0),
+    days: days.map((item: unknown) => {
+      if (!record(item) || typeof item.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.day)) invalid()
+      const low = metric(item.low_c)
+      return {
+        date: item.day, low, high: metric(item.high_c, low),
+        wind: metric(item.max_wind_kmh, 0),
+        precipitation: metric(item.precipitation_mm, 0),
+      }
+    }),
+  }
+}

@@ -35,6 +35,7 @@ function reply(config: InternalAxiosRequestConfig, data: unknown, status = 200) 
 
 function interactionReply(config: InternalAxiosRequestConfig) {
   if (config.method !== 'get') return undefined
+  if (config.url === '/trails/7/weather') return reply(config, {}, 503)
 
   if (config.url === '/trails/7/ratings') {
     return reply(config, {
@@ -191,12 +192,13 @@ it('asks for confirmation before deleting an own trail', async () => {
 
   expect(confirm).toHaveBeenCalledTimes(1)
 
-  expect(requests).toHaveLength(3)
+  expect(requests).toHaveLength(4)
 
   expect(requests).toEqual(
     expect.arrayContaining([
       { method: 'get', url: '/trails/7' },
       { method: 'get', url: '/trails/7/ratings' },
+      { method: 'get', url: '/trails/7/weather' },
       { method: 'get', url: '/trails/7/comments' },
     ])
   )

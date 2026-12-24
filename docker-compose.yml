@@ -36,6 +36,10 @@ services:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB}
 
       REDIS_URL: redis://redis:6379/0
+      OPEN_METEO_TIMEOUT_SECONDS: "${OPEN_METEO_TIMEOUT_SECONDS:-5}"
+      WEATHER_BREAKER_THRESHOLD: "${WEATHER_BREAKER_THRESHOLD:-5}"
+      WEATHER_BREAKER_OPEN_SECONDS: "${WEATHER_BREAKER_OPEN_SECONDS:-60}"
+      WEATHER_BREAKER_PROBE_SECONDS: "${WEATHER_BREAKER_PROBE_SECONDS:-30}"
 
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT secret is required}
       JWT_ACCESS_TOKEN_EXPIRES_MINUTES: "${JWT_ACCESS_TOKEN_EXPIRES_MINUTES-30}"
@@ -120,6 +124,24 @@ services:
     networks:
       - backend_network
       
+  weather-worker:
+    build:
+      context: ./engine
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: ["python", "-m", "app.workers.weather_worker"]
+    environment:
+      <<: *engine_environment
+      WEATHER_WIND_KMH: "${WEATHER_WIND_KMH:-60}"
+      WEATHER_RAIN_MM_H: "${WEATHER_RAIN_MM_H:-10}"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend_network
+
   email-worker:
     build:
       context: ./engine

@@ -36,7 +36,7 @@ def list_my_trails(user: User) -> list[dict]:
     ]
 
 
-def get_trail(trail_id: int) -> dict:
+def require_trail(trail_id: int):
     repository = TrailRepository()
 
     trail = repository.get_by_id(trail_id)
@@ -44,6 +44,11 @@ def get_trail(trail_id: int) -> dict:
     if trail is None:
         raise TrailNotFound
 
+    return trail
+
+
+def get_trail(trail_id: int) -> dict:
+    trail = require_trail(trail_id)
     return serialize_trail(trail)
 
 

@@ -13,12 +13,15 @@ from app.services.trail_service import (
     create_trail,
     delete_trail,
     get_trail,
+    require_trail,
     get_trail_image,
     list_my_trails,
     list_trails,
     save_trail_image,
     update_trail,
 )
+from app.services.weather_cache import get_cached_weather
+from app.services.weather_service import WeatherError
 from app.utils.responses import error_response, validation_error_response
 
 
@@ -99,6 +102,22 @@ def get_trail_details(trail_id):
         return _failure(exc, "retrieval")
 
     return _no_store(jsonify(trail=trail), 200)
+
+
+@trail_bp.get("/<int:trail_id>/weather")
+@auth_required()
+def get_trail_weather(trail_id):
+    if not _valid_id(trail_id):
+        return error_response("TRAIL_NOT_FOUND")
+
+    try:
+        weather = get_cached_weather(require_trail(trail_id))
+    except WeatherError:
+        return error_response("SERVICE_UNAVAILABLE")
+    except Exception as exc:
+        return _failure(exc, "weather")
+
+    return _no_store(jsonify(weather=weather), 200)
 
 
 @trail_bp.post("")
