@@ -737,9 +737,32 @@ Ako poziv ne uspe ili odgovor nije ispravan, server vraća rezervu uz
 Bez upotrebljive rezerve vraća 503 (`SERVICE_UNAVAILABLE`).
 Greška keša ne blokira svež rezultat. Pravila provere JWT-a ostaju ista.
 
+### Distribuirani circuit breaker za Open-Meteo
+
+Svi procesi i lokacije dele stanje u Redis-u. Glavni keš se proverava prvi.
+Lua skripte atomski dodeljuju dozvole i obrađuju rezultate poziva.
+Promenljive u `.env` prihvataju pozitivne cele brojeve.
+
+- U stanju CLOSED uspeh poništava brojač. Posle `WEATHER_BREAKER_THRESHOLD=5`
+  uzastopnih grešaka (uključujući timeout i neispravan odgovor) nastupa OPEN.
+- Tokom `WEATHER_BREAKER_OPEN_SECONDS=60` sekundi zahtevi bez svežeg keša
+  dobijaju rezervu ili 503 bez poziva provajderu.
+- Zatim jedan zahtev dobija probnu dozvolu (HALF_OPEN). Ostali koriste
+  rezervu ili dobijaju 503. Uspeh vraća CLOSED i resetuje brojač, a greška
+  ponovo pokreće ceo period OPEN.
+- Dozvola ističe posle `WEATHER_BREAKER_PROBE_SECONDS=30` sekundi. Ako proces
+  prestane da odgovara, drugi može preuzeti probu. Zakasneli rezultat ne
+  menja stanje. Podesite rok iznad očekivanog trajanja HTTP poziva.
+
+Ako Redis ne može da proveri dozvolu posle uspešne autentifikacije, servis
+direktno poziva Open-Meteo. Tada koordinacija između procesa nije dostupna.
+Greška pri upisu stanja ne odbacuje dobijenu prognozu.
+
 Za izolovane testove iz direktorijuma `engine` pokrenite
 `python -m pip install -r requirements-test.txt` i `python -m pytest tests/weather`.
-Testovi koriste FakeRedis i simulirane HTTP odgovore.
+Testovi koriste FakeRedis i simulirane HTTP odgovore. Za integracione testove
+potreban je i `redis-server` u PATH-u. Bez njega se ti testovi preskaču.
+Svaki pokreće zaseban Redis preko privremenog Unix soketa bez TCP porta.
 
 U korenskom fajlu `.env` podesite `OPEN_METEO_TIMEOUT_SECONDS=5`.
 Vrednost je pozitivan broj sekundi (podrazumevano 5) za povezivanje i

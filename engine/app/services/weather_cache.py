@@ -8,7 +8,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from flask import current_app
 from redis.exceptions import RedisError
 
-from app.services.weather_service import Conditions, DailyForecast, WeatherError, get_forecast
+from app.services.weather_breaker import guarded_forecast
+from app.services.weather_service import Conditions, DailyForecast, WeatherError
 
 PRIMARY_TTL = 1800
 BACKUP_TTL = 21600
@@ -49,7 +50,7 @@ def get_cached_weather(trail):
         return {**cached, "stale": False}
 
     try:
-        forecast = get_forecast(trail)
+        forecast = guarded_forecast(redis, trail)
     except WeatherError:
         cached = _read(redis, backup)
         if cached is None:

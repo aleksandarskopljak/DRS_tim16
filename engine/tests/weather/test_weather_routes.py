@@ -143,3 +143,58 @@ def test_redis_failure_after_authentication(client, lookup, http):
         assert client.get(URL).json["weather"]["stale"] is False
         http.side_effect = requests.Timeout()
         assert client.get(URL).status_code == 503
+
+
+def test_open_circuit_respects_cache_and_skips_provider(client, lookup, http):
+    from app.services.weather_breaker import STATE, LEASE
+
+    cache = client.application.extensions["redis"]
+    first = client.get(URL).json["weather"]
+    lookup.return_value.highest_point_lat = 40
+    http.side_effect = requests.Timeout()
+    for _ in range(5):
+        assert client.get(URL).status_code == 503
+    assert cache.hget(STATE, "state") == "OPEN"
+    assert 59 <= cache.ttl(LEASE) <= 60
+    assert client.get(URL).status_code == 503
+    lookup.return_value.highest_point_lat = 44.12
+    assert client.get(URL).json["weather"] == first
+    cache.delete(KEY)
+    assert client.get(URL).json["weather"] == {**first, "stale": True}
+    assert http.call_count == 6
+    cache.delete(LEASE)
+    http.side_effect = None
+    assert client.get(URL).json["weather"] == first
+    assert cache.hget(STATE, "state") == "CLOSED"
+    assert cache.hget(STATE, "failures") == "0"
+
+
+def test_breaker_redis_errors_preserve_provider_result(client, lookup, http):
+    cache = client.application.extensions["redis"]
+    with patch.object(cache, "eval", side_effect=RedisConnectionError()):
+        assert client.get(URL).status_code == 200
+    cache.delete(KEY)
+    with patch.object(cache, "eval", side_effect=["initial", RedisConnectionError()]):
+        http.side_effect = requests.Timeout()
+        assert client.get(URL).json["weather"]["stale"] is True
+    with patch.object(cache, "eval", side_effect=["initial", RedisConnectionError()]):
+        http.side_effect = None
+        assert client.get(URL).json["weather"]["stale"] is False
+
+
+def test_success_interrupts_failure_streak(client, lookup, http, monkeypatch):
+    from app.services.weather_breaker import STATE
+
+    monkeypatch.setenv("WEATHER_BREAKER_THRESHOLD", "2")
+    cache = client.application.extensions["redis"]
+    http.side_effect = requests.Timeout()
+    assert client.get(URL).status_code == 503
+    http.side_effect = None
+    assert client.get(URL).status_code == 200
+    cache.delete(KEY)
+    http.side_effect = requests.Timeout()
+    assert client.get(URL).status_code == 200
+    assert cache.hget(STATE, "failures") == "1"
+    assert cache.hget(STATE, "state") == "CLOSED"
+    assert client.get(URL).status_code == 200
+    assert cache.hget(STATE, "state") == "OPEN"
