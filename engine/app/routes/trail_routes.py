@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy.exc import OperationalError, TimeoutError
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -13,12 +15,14 @@ from app.services.trail_service import (
     create_trail,
     delete_trail,
     get_trail,
+    require_trail,
     get_trail_image,
     list_my_trails,
     list_trails,
     save_trail_image,
     update_trail,
 )
+from app.services.weather_service import WeatherError, get_forecast
 from app.utils.responses import error_response, validation_error_response
 
 
@@ -99,6 +103,26 @@ def get_trail_details(trail_id):
         return _failure(exc, "retrieval")
 
     return _no_store(jsonify(trail=trail), 200)
+
+
+@trail_bp.get("/<int:trail_id>/weather")
+@auth_required()
+def get_trail_weather(trail_id):
+    if not _valid_id(trail_id):
+        return error_response("TRAIL_NOT_FOUND")
+
+    try:
+        forecast = get_forecast(require_trail(trail_id))
+    except WeatherError:
+        return error_response("SERVICE_UNAVAILABLE")
+    except Exception as exc:
+        return _failure(exc, "weather")
+
+    weather = asdict(forecast)
+    weather["current"]["time"] = forecast.current.time.isoformat()
+    for day in weather["days"]:
+        day["day"] = day["day"].isoformat()
+    return _no_store(jsonify(weather=weather), 200)
 
 
 @trail_bp.post("")

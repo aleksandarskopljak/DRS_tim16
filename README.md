@@ -716,6 +716,19 @@ python -m pytest -v tests/test_login_protection.py
 python -m pytest -q
 ```
 
+## Vremenska prognoza za stazu
+
+`GET /api/trails/<id>/weather` zahteva `Authorization: Bearer <JWT>`.
+Server koristi koordinate najviše tačke iz baze. Polje `weather` sadrži
+`timezone`, trenutne uslove (`current`) i tri naredna lokalna dana (`days`),
+počevši od sutra. Vreme i datumi su u ISO 8601 formatu u navedenoj zoni.
+Nepostojeća staza vraća 404, a nedostupan ili neispravan odgovor Open-Meteo servisa 503.
+
+U korenskom fajlu `.env` podesite `OPEN_METEO_TIMEOUT_SECONDS=5`.
+Vrednost je pozitivan broj sekundi (podrazumevano 5) za povezivanje i
+čekanje između čitanja odgovora. Posle izmene ponovo pokrenite backend
+ili primenite konfiguraciju komandom `docker compose up -d`.
+
 ## Docker komande
 
 Pokretanje sistema:
