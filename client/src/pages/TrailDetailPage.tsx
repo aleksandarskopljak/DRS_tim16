@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { deleteTrail, getTrail } from '../api/trails'
 import { TrailImage, TrailPlaceholder } from '../components/TrailImage'
+import TrailWeather from '../components/TrailWeather'
 import TrailRating from '../components/TrailRating'
 import TrailComments from '../components/TrailComments'
 import TrailFavorite from '../components/TrailFavorite'
@@ -314,6 +315,8 @@ function Detail({
                 )}
               </aside>
             </div>
+
+            <TrailWeather trailId={trail.id} />
 
             {canInteract && (
               <TrailComments

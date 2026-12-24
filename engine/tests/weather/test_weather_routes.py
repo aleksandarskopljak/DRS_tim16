@@ -139,10 +139,9 @@ def test_refresh_replaces_backup(client, lookup, http):
 def test_redis_failure_after_authentication(client, lookup, http):
     cache = client.application.extensions["redis"]
     with patch.object(cache, "get", side_effect=RedisConnectionError()), \
-            patch.object(cache, "pipeline", side_effect=RedisConnectionError()):
-        assert client.get(URL).json["weather"]["stale"] is False
-        http.side_effect = requests.Timeout()
+            patch.object(cache, "eval", side_effect=RedisConnectionError()):
         assert client.get(URL).status_code == 503
+        http.assert_not_called()
 
 
 def test_open_circuit_respects_cache_and_skips_provider(client, lookup, http):
@@ -171,8 +170,15 @@ def test_open_circuit_respects_cache_and_skips_provider(client, lookup, http):
 
 def test_breaker_redis_errors_preserve_provider_result(client, lookup, http):
     cache = client.application.extensions["redis"]
+    first = client.get(URL).json["weather"]
     with patch.object(cache, "eval", side_effect=RedisConnectionError()):
-        assert client.get(URL).status_code == 200
+        assert client.get(URL).json["weather"] == first
+        cache.delete(KEY)
+        assert client.get(URL).json["weather"] == {**first, "stale": True}
+        cache.delete(BACKUP)
+        assert client.get(URL).status_code == 503
+        http.assert_called_once()
+    client.get(URL)
     cache.delete(KEY)
     with patch.object(cache, "eval", side_effect=["initial", RedisConnectionError()]):
         http.side_effect = requests.Timeout()

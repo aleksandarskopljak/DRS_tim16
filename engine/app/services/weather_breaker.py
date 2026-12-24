@@ -67,9 +67,9 @@ def guarded_forecast(redis, trail):
     lease = _setting("WEATHER_BREAKER_PROBE_SECONDS", 30)
     try:
         ticket = redis.eval(_ADMIT, 2, STATE, LEASE, uuid4().hex, lease)
-    except RedisError:
-        current_app.logger.warning("Weather breaker unavailable, bypassing")
-        return get_forecast(trail)
+    except RedisError as exc:
+        current_app.logger.warning("Weather breaker unavailable")
+        raise WeatherUnavailable("Cannot verify Open-Meteo circuit") from exc
     if ticket is None:
         raise WeatherUnavailable("Open-Meteo circuit is open")
 

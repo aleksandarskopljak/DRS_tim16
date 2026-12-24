@@ -755,7 +755,7 @@ Promenljive u `.env` prihvataju pozitivne cele brojeve.
   menja stanje. Podesite rok iznad očekivanog trajanja HTTP poziva.
 
 Ako Redis ne može da proveri dozvolu posle uspešne autentifikacije, servis
-direktno poziva Open-Meteo. Tada koordinacija između procesa nije dostupna.
+ne poziva Open-Meteo. Ako nema svežeg unosa, vraća rezervu ili 503.
 Greška pri upisu stanja ne odbacuje dobijenu prognozu.
 
 Za izolovane testove iz direktorijuma `engine` pokrenite
