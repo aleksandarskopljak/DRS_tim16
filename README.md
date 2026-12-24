@@ -722,7 +722,24 @@ python -m pytest -q
 Server koristi koordinate najviše tačke iz baze. Polje `weather` sadrži
 `timezone`, trenutne uslove (`current`) i tri naredna lokalna dana (`days`),
 počevši od sutra. Vreme i datumi su u ISO 8601 formatu u navedenoj zoni.
-Nepostojeća staza vraća 404, a nedostupan ili neispravan odgovor Open-Meteo servisa 503.
+Nepostojeća staza vraća 404.
+
+Posle JWT provere server iz baze čita trenutne koordinate vrha. Redis ključ
+`weather:v1:<lat>:<lng>` koristi dve decimale (ROUND_HALF_UP). Staze sa istim
+zaokruženim koordinatama dele prognozu. Promena zaokružene lokacije menja
+oba ključa bez brisanja podataka koje koriste druge staze.
+
+Glavni unos važi 1800 sekundi. Ako ga nema, server poziva Open-Meteo sa punim
+koordinatama i pri uspehu upisuje i rezervu sa sufiksom `:backup` na 21600
+sekundi. Oba roka teku od upisa. Svež odgovor ima `weather.stale=false`.
+Ako poziv ne uspe ili odgovor nije ispravan, server vraća rezervu uz
+`weather.stale=true` i originalno vreme prognoze, bez produženja roka.
+Bez upotrebljive rezerve vraća 503 (`SERVICE_UNAVAILABLE`).
+Greška keša ne blokira svež rezultat. Pravila provere JWT-a ostaju ista.
+
+Za izolovane testove iz direktorijuma `engine` pokrenite
+`python -m pip install -r requirements-test.txt` i `python -m pytest tests/weather`.
+Testovi koriste FakeRedis i simulirane HTTP odgovore.
 
 U korenskom fajlu `.env` podesite `OPEN_METEO_TIMEOUT_SECONDS=5`.
 Vrednost je pozitivan broj sekundi (podrazumevano 5) za povezivanje i

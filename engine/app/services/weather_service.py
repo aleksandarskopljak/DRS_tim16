@@ -95,7 +95,7 @@ def _parse(data):
 
 
 def get_forecast(trail, *, timeout=None) -> Forecast:
-    """Use full precision for HTTP. Only future cache keys round coordinates."""
+    """Use full precision for HTTP. Only cache keys round coordinates."""
     if timeout is None:
         timeout = float(getenv("OPEN_METEO_TIMEOUT_SECONDS", "5"))
     timeout = _number(timeout)

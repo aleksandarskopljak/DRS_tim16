@@ -2,6 +2,8 @@ from secrets import token_urlsafe
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from fakeredis import FakeRedis
+from redis.exceptions import ConnectionError as RedisConnectionError
 import pytest
 import requests
 from flask_jwt_extended import create_access_token
@@ -16,6 +18,7 @@ def client():
         "JWT_SECRET_KEY": token_urlsafe(64),
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
     })
+    app.extensions["redis"] = FakeRedis(decode_responses=True)
     with app.app_context():
         token = create_access_token(identity="1")
     with patch("app.middleware.auth.is_revoked", return_value=False), \
@@ -76,3 +79,67 @@ def test_provider_failure(client, lookup, http, failure):
     assert response.json == {"error": {
         "code": "SERVICE_UNAVAILABLE", "message": "Servis je privremeno nedostupan.",
     }}
+
+
+URL = "/api/trails/7/weather"
+KEY = "weather:v1:44.12:17.34"
+BACKUP = KEY + ":backup"
+
+
+def test_shared_location_and_ttls(client, lookup, http):
+    cache = client.application.extensions["redis"]
+    cache.set("auth:sentinel", "untouched")
+    first = client.get(URL).json["weather"]
+    assert first["stale"] is False
+    assert 1799 <= cache.ttl(KEY) <= 1800
+    assert 21599 <= cache.ttl(BACKUP) <= 21600
+    lookup.return_value = SimpleNamespace(highest_point_lat=44.124, highest_point_lng=17.339)
+    assert client.get("/api/trails/8/weather").json["weather"] == first
+    http.assert_called_once()
+    assert cache.get("auth:sentinel") == "untouched"
+
+
+def test_backup_only_on_failure_and_no_ttl_extension(client, lookup, http):
+    cache = client.application.extensions["redis"]
+    first = client.get(URL).json["weather"]
+    cache.delete(KEY)
+    cache.expire(BACKUP, 60)
+    http.side_effect = requests.Timeout()
+    assert client.get(URL).json["weather"] == {**first, "stale": True}
+    assert http.call_count == 2
+    assert not cache.exists(KEY)
+    assert 0 < cache.ttl(BACKUP) <= 60
+    cache.delete(BACKUP)
+    assert client.get(URL).status_code == 503
+
+
+def test_new_location_cannot_use_old_backup(client, lookup, http):
+    assert client.get(URL).status_code == 200
+    lookup.return_value.highest_point_lat = -44.125
+    http.side_effect = requests.Timeout()
+    assert client.get(URL).status_code == 503
+    http.side_effect = None
+    assert client.get(URL).status_code == 200
+    cache = client.application.extensions["redis"]
+    assert cache.exists(KEY, "weather:v1:-44.13:17.34") == 2
+
+
+def test_refresh_replaces_backup(client, lookup, http):
+    cache = client.application.extensions["redis"]
+    client.get(URL)
+    cache.set(KEY, "broken")
+    http.return_value.json.return_value["current"]["temperature_2m"] = 10
+    fresh = client.get(URL).json["weather"]
+    assert fresh["current"]["temperature_c"] == 10
+    cache.delete(KEY)
+    http.return_value.json.return_value = {}
+    assert client.get(URL).json["weather"] == {**fresh, "stale": True}
+
+
+def test_redis_failure_after_authentication(client, lookup, http):
+    cache = client.application.extensions["redis"]
+    with patch.object(cache, "get", side_effect=RedisConnectionError()), \
+            patch.object(cache, "pipeline", side_effect=RedisConnectionError()):
+        assert client.get(URL).json["weather"]["stale"] is False
+        http.side_effect = requests.Timeout()
+        assert client.get(URL).status_code == 503
